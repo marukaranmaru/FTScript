@@ -102,9 +102,11 @@
         const ft = k => MAIN + '?ftgo=' + k + '#/cgi-bin/home';
         const urls = [...NEWS_TABS.slice(1),
             ft('balances'), 'about:blank', ft('orders'), ft('positions'), ft('options')];
-        // each new tab is inserted right after this tab, so open them in reverse
+        // each new tab is inserted right after this tab, so open them in reverse.
+        // Google Finance opens last and becomes the active (visible) tab.
+        const LAND_ON = NEWS_TABS[1];
         urls.reverse().forEach((url, i) =>
-            setTimeout(() => GM_openInTab(url, { active: false, insert: true }), 700 * i));
+            setTimeout(() => GM_openInTab(url, { active: url === LAND_ON, insert: true }), 700 * i));
         // after the last tab has opened, turn this tab into the first market tab
         setTimeout(() => location.replace(NEWS_TABS[0]), 700 * urls.length + 500);
         return;
