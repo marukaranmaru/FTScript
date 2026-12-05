@@ -25,7 +25,10 @@
     const QUOTE_MS = 1000;          // bid/ask refresh interval for the 4 spread rows
     const PLAN_MS = 1000;           // cash + positions refresh for the plan box
     let busy = false, lastFill = null, curSpot = NaN, goodSym = null, spotTimer = null, spotBusy = false, quoteTimer = null, quoteBusy = false, quoteWarned = false;
-    const fixedK = { P: null, C: null };   // sell strike you picked (▲▼ or dropdown); null = follow spot (DISTANCE away)
+    const fixedK = { P: null, C: null };   // sell strike you picked (▲▼ or dropdown); null = automatic
+    const autoK = { P: null, C: null };    // automatic sell strike: farthest from spot whose 20w natural credit >= Credit box
+    const AUTO_SCAN_S = 15;                // how often the automatic strike is re-scanned
+    const AUTO_RANGE = 200;                // scan sell strikes up to this many points from spot
     let width = WIDTH;              // current spread width, changed with the Width ▲▼ arrows
     const MAX_WIDTH = 50;
 
@@ -96,8 +99,8 @@
 
     /* ---------- strikes ---------- */
     function calc(side, spot, w = width) {
-        if (side === 'P') { const short = fixedK.P ?? Math.floor((spot - DISTANCE) / STEP) * STEP; return { short, long: short - w }; }
-        const short = fixedK.C ?? Math.ceil((spot + DISTANCE) / STEP) * STEP; return { short, long: short + w };
+        if (side === 'P') { const short = fixedK.P ?? autoK.P ?? Math.floor((spot - DISTANCE) / STEP) * STEP; return { short, long: short - w }; }
+        const short = fixedK.C ?? autoK.C ?? Math.ceil((spot + DISTANCE) / STEP) * STEP; return { short, long: short + w };
     }
     const itm = (side, short, spot) => side === 'P' ? short >= spot : short <= spot;
     function nudge(side, d) {
@@ -683,6 +686,37 @@
         $('#fto-spot').text(s.spot.toFixed(2)).css('color', '#000');
         $('#fto-src').text(s.src.replace('$', '')); recompute();
     }
+    // automatic sell strike: quote every strike from just out of the money to AUTO_RANGE away,
+    // then take the FARTHEST sell strike where (sell bid - buy ask) for the 20w spread >= Credit box (default 0.05)
+    let scanBusy = false, scanTimer = null, scanNote = { P: '', C: '' };
+    async function autoScan() {
+        if (scanBusy || document.hidden || !onOptionPage() || !(curSpot > 1000)) return;
+        scanBusy = true;
+        try {
+            const spot = curSpot, target = parseFloat($('#fto-credit').val()) || 0.05;
+            for (const sd of ['P', 'C']) {
+                if (fixedK[sd] !== null) continue;                     // you picked a strike: leave it
+                const near = sd === 'P' ? Math.ceil(spot / STEP) * STEP - STEP : Math.floor(spot / STEP) * STEP + STEP;
+                const n = AUTO_RANGE / STEP, ks = [];
+                for (let i = 0; i <= n + width / STEP; i++) ks.push(sd === 'P' ? near - i * STEP : near + i * STEP);
+                const q = {};
+                for (let i = 0; i < ks.length; i += 8)                  // 8 quotes at a time
+                    await Promise.all(ks.slice(i, i + 8).map(async K => { q[K] = await optQuote(sd, K); }));
+                let pick = null;
+                for (let i = n; i >= 0; i--) {                          // farthest first
+                    const K = ks[i], L = sd === 'P' ? K - width : K + width;
+                    const nat = q[K] && q[L] ? q[K].bid - q[L].ask : NaN;
+                    if (nat >= target - 1e-9) { pick = K; break; }
+                }
+                autoK[sd] = pick;
+                scanNote[sd] = pick === null ? `no strike gives ${target.toFixed(2)} — using ${DISTANCE} away` : '';
+                log('auto strike', sd, pick, 'target', target);
+            }
+            recompute();
+        } catch (e) { log('auto scan error', e); }
+        finally { scanBusy = false; }
+    }
+
     function recompute() {
         const spot = curSpot;
         if (!(spot > 1000)) return;
@@ -691,7 +725,8 @@
             const k = calc(sd, spot);
             fillSelect(sd, `#fto-${x}sel`, spot, k.short);
             $(`#fto-${x}l`).text(k.long);
-            $(`#fto-${x}a`).html(itm(sd, k.short, spot) ? '<b style="color:#b71c1c">ITM!</b>' : `${Math.round(Math.abs(k.short - spot))} away`);
+            const mode = fixedK[sd] !== null ? '' : autoK[sd] !== null ? ' · auto' : scanNote[sd] ? ` · <span style="color:#b26a00;font-weight:400">${scanNote[sd]}</span>` : '';
+            $(`#fto-${x}a`).html((itm(sd, k.short, spot) ? '<b style="color:#b71c1c">ITM!</b>' : `${Math.round(Math.abs(k.short - spot))} away`) + mode);
         }
         const p2 = calc('P', spot, WIDTH2), c2 = calc('C', spot, WIDTH2);
         $('#fto-pk2').html(`sell ${col(p2.short, RED)} / buy ${col(p2.long, RED)}`);
@@ -755,6 +790,7 @@
         <div id="fto-status" style="font-size:12px;min-height:16px"></div>
       </div>`).appendTo('body');
         $('#fto-qtysel').on('change', function () { $('#fto-qty').val(this.value); });
+        $('#fto-credit').on('change', () => setTimeout(autoScan, 100));
         $('#fto-qty').on('input', function () { const v = parseInt(this.value, 10); if (v >= 1 && v <= qtyMax()) $('#fto-qtysel').val(String(v)); });
         $('#fto-put').on('click', () => fill('P'));
         $('#fto-call').on('click', () => fill('C'));
@@ -772,6 +808,7 @@
             const cur = Math.round((parseFloat($('#fto-credit').val()) || 0) * 100);
             const next = Math.max(5, Math.min(width * 100 - 5, cur + 5 * Number($(this).data('d'))));
             $('#fto-credit').val((next / 100).toFixed(2));
+            setTimeout(autoScan, 300);
         });
         $('#fto-panel').on('click', '.fto-warr', function () {   // spread width ±5 (5..50)
             width = Math.max(STEP, Math.min(MAX_WIDTH, width + STEP * Number($(this).data('d'))));
@@ -786,12 +823,13 @@
         });
     }
     function toggle() {
-        clearInterval(spotTimer); spotTimer = null; clearInterval(quoteTimer); quoteTimer = null; clearInterval(posTimer); posTimer = null;
+        clearInterval(spotTimer); spotTimer = null; clearInterval(quoteTimer); quoteTimer = null; clearInterval(posTimer); posTimer = null; clearInterval(scanTimer); scanTimer = null;
         if (onOptionPage()) {
             if (!panel) build(); panel.show(); loadCash(); loadPositions();
             posTimer = setInterval(() => { if (!document.hidden) { loadCash(); loadPositions(); } }, PLAN_MS);
             refreshSpot(); spotTimer = setInterval(refreshSpot, SPOT_MS);
             setTimeout(refreshQuotes, 800); quoteTimer = setInterval(refreshQuotes, QUOTE_MS);
+            setTimeout(autoScan, 1500); scanTimer = setInterval(autoScan, AUTO_SCAN_S * 1000);
         } else if (panel) panel.hide();
     }
     window.addEventListener('hashchange', toggle);
