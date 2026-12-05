@@ -6,6 +6,12 @@
 
     const MAIN = 'https://invest.firstrade.com/cgi-bin/main';
     const EXTRA_TABS = { orders: 'Order Status', positions: 'Positions', options: 'Options' };
+    // extra market tabs opened after the Firstrade tabs, in this order
+    const NEWS_TABS = [
+        'https://www.cnbc.com/',
+        'https://www.google.com/finance/quote/.INX:INDEXSP',
+        'https://www.marketwatch.com/economy-politics/calendar'
+    ];
     const REFRESH_MS = 1000;   // auto-refresh interval (Positions + Order Status)
 
     // pages that get the Auto-refresh button -> per-tab memory key
@@ -90,9 +96,10 @@
         if (!flag || Date.now() - flag > 60000) return;
         GM_deleteValue('ftGoBalances');
         clickMenu('Balances', () => {
-            // wanted order: Balances | blank | Order Status | Positions | Options
+            // wanted order: Balances | blank | Order Status | Positions | Options | CNBC | Google Finance | MarketWatch
             const urls = ['about:blank',
-                ...Object.keys(EXTRA_TABS).map(k => MAIN + '?ftgo=' + k + '#/cgi-bin/home')];
+                ...Object.keys(EXTRA_TABS).map(k => MAIN + '?ftgo=' + k + '#/cgi-bin/home'),
+                ...NEWS_TABS];
             // each new tab is inserted right after Balances, so open them in reverse
             urls.reverse().forEach((url, i) =>
                 setTimeout(() => GM_openInTab(url, { active: false, insert: true }), 700 * i));
