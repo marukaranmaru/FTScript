@@ -1,0 +1,675 @@
+(function () {
+    /* ================= SETTINGS ================= */
+    const ROOT = 'SPXW';
+    const DISTANCE = 50;        // short strike distance from SPX spot
+    const WIDTH = 20;           // main spread width (long = short -/+ 20), changed with wide ▲▼
+    const WIDTH2 = 10;          // second, narrower spread shown under each side
+    const STEP = 5;             // strike increment used for rounding
+    const DEFAULT_QTY = 1;
+    const DEFAULT_CREDIT = '0.05';
+    const MAX_QTY = 5;          // contracts cap used only until the cash balance is read; after that the cap = 10w Max Contracts
+    const STOP_PRICE = '1.00';  // stop price for the Buy Close stop on every sold leg
+    const STOP_PER = 100;       // cash kept per spread for the $1 stop (buy back sold leg) = $1 x 100
+    const SPARE = 1;            // spreads' worth of funds kept free (so the call side can be opened after puts)
+    /* ============================================ */
+
+    const $ = window.jQuery;
+    if (!$) return console.log('FT Order: jQuery not found');
+    const sleep = ms => new Promise(r => setTimeout(r, ms));
+    const log = (...a) => console.log('FT Order:', ...a);
+    const onOptionPage = () => location.hash.includes('option_order');
+    const SPOT_MS = 1000;           // SPX spot refresh interval
+    const QUOTE_MS = 1000;          // bid/ask refresh interval for the 4 spread rows
+    const PLAN_MS = 1000;           // cash + positions refresh for the plan box
+    let busy = false, lastFill = null, curSpot = NaN, goodSym = null, spotTimer = null, spotBusy = false, quoteTimer = null, quoteBusy = false, quoteWarned = false;
+    const fixedK = { P: null, C: null };   // sell strike you picked (▲▼ or dropdown); null = follow spot (DISTANCE away)
+    let width = WIDTH;              // current spread width, changed with the Width ▲▼ arrows
+    const MAX_WIDTH = 50;
+
+    async function waitFor(fn, ms = 8000, label = '') {
+        const t = Date.now();
+        while (Date.now() - t < ms) { try { const v = fn(); if (v) return v; } catch (e) {} await sleep(150); }
+        throw new Error('timeout waiting for ' + label);
+    }
+    const etNow = () => new Date(new Date().toLocaleString('en-US', { timeZone: 'America/New_York' }));
+    function todayET() {
+        const d = etNow();
+        return String(d.getMonth() + 1).padStart(2, '0') + '/' + String(d.getDate()).padStart(2, '0') + '/' + d.getFullYear();
+    }
+    const strikeVal = n => n.toFixed(3);            // matches option values like "7245.000"
+    const hasOpt = (sel, v) => $(sel + ' option[value="' + v + '"]').length > 0;
+
+    /* ---------- SPX spot ---------- */
+    function fetchQuote(sym) {
+        return new Promise(res => {
+            $.ajax({ type: 'GET', url: '/cgi-bin/getxml', timeout: 3000, cache: false, data: 'page=quo&quoteSymbol=' + encodeURIComponent(sym) + '&force=0',
+                success: x => {
+                    try {
+                        const doc = typeof x === 'string' ? new DOMParser().parseFromString(x, 'text/xml') : x;
+                        const q = doc.getElementsByTagName('quote')[0];
+                        const last = q && parseFloat((q.getElementsByTagName('last')[0] || {}).textContent.replace(/,/g, ''));
+                        res(last > 1000 && last < 30000 ? last : null);
+                    } catch (e) { res(null); }
+                }, error: () => res(null) });
+        });
+    }
+    // option quote: bid/ask for one leg. Symbol like SPXW261204P07240000 (same format Firstrade uses on Order Status)
+    function occSym(side, strike) {
+        const d = etNow();
+        return ROOT + String(d.getFullYear()).slice(2) + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0') +
+               side + String(Math.round(strike * 1000)).padStart(8, '0');
+    }
+    function optQuote(side, strike) {
+        const sym = occSym(side, strike);
+        return new Promise(res => {
+            $.ajax({ type: 'GET', url: '/cgi-bin/getxml', timeout: 4000, cache: false, dataType: 'text',
+                data: 'page=quo&quoteSymbol=' + encodeURIComponent(sym) + '&force=0',
+                success: x => {
+                    try {
+                        const doc = new DOMParser().parseFromString(x, 'text/xml');
+                        const q = doc.getElementsByTagName('quote')[0];
+                        const tag = n => { const e = q && [...q.getElementsByTagName('*')].find(t => t.tagName.toLowerCase() === n);
+                                           return e ? parseFloat(e.textContent.replace(/,/g, '')) : NaN; };
+                        const bid = tag('bid'), ask = tag('ask');
+                        if (isNaN(bid) && isNaN(ask) && !quoteWarned && (quoteWarned = true)) log('option quote not understood for', sym, '— raw:', String(x).slice(0, 600));
+                        res({ sym, bid, ask });
+                    } catch (e) { log('option quote error', sym, e); res({ sym, bid: NaN, ask: NaN }); }
+                }, error: (xhr, st) => { log('option quote request failed', sym, st); res({ sym, bid: NaN, ask: NaN }); } });
+        });
+    }
+    const fmt = v => isNaN(v) ? 'n/a' : v.toFixed(2);
+
+    async function getSpot() {
+        const syms = ['$SPX', 'SPX', '$SPX.X', '.SPX'];
+        if (goodSym) syms.sort((a, b) => (b === goodSym) - (a === goodSym));   // try the one that worked first
+        for (const s of syms) {
+            const v = await fetchQuote(s);
+            if (v) { goodSym = s; return { spot: v, src: 'quote ' + s }; }
+        }
+        const hdr = $('#mkt-ind-qt-sp500').contents().first().text().replace(/,/g, '');   // page header S&P 500
+        const v = parseFloat(hdr);
+        return v > 1000 ? { spot: v, src: 'page header (may lag)' } : null;
+    }
+
+    /* ---------- strikes ---------- */
+    function calc(side, spot, w = width) {
+        if (side === 'P') { const short = fixedK.P ?? Math.floor((spot - DISTANCE) / STEP) * STEP; return { short, long: short - w }; }
+        const short = fixedK.C ?? Math.ceil((spot + DISTANCE) / STEP) * STEP; return { short, long: short + w };
+    }
+    const itm = (side, short, spot) => side === 'P' ? short >= spot : short <= spot;
+    function nudge(side, d) {
+        const spot = curSpot;
+        if (!(spot > 1000)) return;
+        const next = calc(side, spot).short + d;
+        if (itm(side, next, spot)) { status('✖ short strike would be at/through spot', 'err'); return; }   // never in the money
+        fixedK[side] = next;
+        recompute();
+    }
+    function pickStrike(side, v) { fixedK[side] = v; recompute(); }
+    function resetStrike(side) { fixedK[side] = null; recompute(); }
+
+    // sell-strike dropdown: out-of-the-money strikes, 5 apart, up to 200 points from spot
+    function fillSelect(side, sel, spot, short) {
+        const $s = $(sel);
+        if ($s.is(':focus')) return;                   // don't touch it while you are choosing
+        const near = side === 'P' ? Math.ceil(spot / STEP) * STEP - STEP : Math.floor(spot / STEP) * STEP + STEP;
+        const list = [];
+        for (let i = 0; i <= 200 / STEP; i++) list.push(side === 'P' ? near - i * STEP : near + i * STEP);
+        if (!list.includes(short)) list.push(short);
+        list.sort((a, b) => side === 'P' ? b - a : a - b);
+        const key = list.join(',');
+        if ($s.data('key') !== key) $s.html(list.map(k => `<option value="${k}">${k}</option>`).join('')).data('key', key);
+        $s.val(String(short));
+    }
+
+    /* ---------- form helpers (page context, uses Firstrade's own jQuery handlers) ---------- */
+    const setVal = (sel, v, evs = ['change']) => { const e = $(sel); e.val(v); evs.forEach(x => e.trigger(x)); };
+    const pick = sel => $(sel).prop('checked', true).trigger('click').trigger('change');
+
+    async function fill(side, w = width) {
+        if (busy) return; busy = true; setButtons(false); lastFill = null;
+        try {
+            if (!onOptionPage()) throw new Error('open Trading > Options first');
+            const qty = parseInt($('#fto-qty').val(), 10);
+            const credit = $('#fto-credit').val().trim();
+            if (!(qty >= 1 && qty <= qtyMax())) throw new Error('contracts must be 1-' + qtyMax());
+            if (!(parseFloat(credit) > 0 && parseFloat(credit) < w)) throw new Error('bad credit ' + credit);
+            const et = etNow(), hm = et.getHours() * 100 + et.getMinutes();
+            if (hm >= 1400) status('⚠ After 2:00 pm ET Firstrade blocks opening same-day options; preview will likely be rejected.', 'warn');
+
+            // fresh spot unless typed manually
+            const s = await getSpot(); if (!s) throw new Error('could not read SPX');
+            showSpot(s); const spot = s.spot;
+            const k = calc(side, spot, w), exp = todayET(), tag = side === 'P' ? 'PUT' : 'CALL';
+            if (Math.abs(k.short - k.long) !== w) throw new Error('width check failed');
+            const quotesP = Promise.all([optQuote(side, k.short), optQuote(side, k.long)]);   // sell-leg bid, buy-leg ask
+            status(`Filling ${tag} spread: SELL ${k.short} / BUY ${k.long}, exp ${exp}, x${qty} @ ${credit} credit…`);
+            log('start', { side, spot, ...k, exp, qty, credit });
+
+            // 1) strategy = Spread
+            if ($('#opt_choice').val() !== 'SP') setVal('#opt_choice', 'SP');
+            await waitFor(() => $('#optionsB_1').is(':visible'), 5000, 'Spread form');
+            if (window.OPT && OPT.reset_order) { OPT.reset_order('sp'); await sleep(400); }
+
+            // 2) transactions: leg1 (2) = Buy Open = long, leg2 (3) = Sell Open = short
+            setVal('#option_transactionType2', 'BO'); setVal('#option_transactionType3', 'SO');
+
+            // 3) contracts + symbol (page syncs the other leg on keyup)
+            setVal('#option_contracts2', String(qty), ['keyup', 'change']);
+            setVal('#option_contracts3', String(qty), ['keyup', 'change']);
+            setVal('#option_underlyingsymbol2', ROOT, ['keyup', 'change', 'blur', 'mouseout']);
+            await sleep(300);
+            setVal('#option_underlyingsymbol3', ROOT, ['keyup', 'change', 'blur', 'mouseout']);
+
+            // 4) side
+            pick(side === 'P' ? '#option_callputtype2_put' : '#option_callputtype2_call');
+            pick(side === 'P' ? '#option_callputtype3_put' : '#option_callputtype3_call');
+
+            // 5) expiration = today (load list if needed)
+            try { await waitFor(() => hasOpt('#option_expdate2', exp) && hasOpt('#option_expdate3', exp), 3000, 'exp dates'); }
+            catch (e) { if (window.getExpDate) { getExpDate('2'); getExpDate('3'); }
+                await waitFor(() => hasOpt('#option_expdate2', exp) && hasOpt('#option_expdate3', exp), 6000, 'exp ' + exp + ' (no 0DTE today?)'); }
+            setVal('#option_expdate2', exp); setVal('#option_expdate3', exp);
+
+            // 6) strikes (load list if needed)
+            const sL = strikeVal(k.long), sS = strikeVal(k.short);
+            try { await waitFor(() => hasOpt('#option_strike2', sL) && hasOpt('#option_strike3', sS), 3000, 'strikes'); }
+            catch (e) { if (window.getStrike) { getStrike('2'); getStrike('3'); }
+                await waitFor(() => hasOpt('#option_strike2', sL) && hasOpt('#option_strike3', sS), 6000, 'strikes ' + sL + '/' + sS); }
+            // one leg at a time: Firstrade loads each leg's quote after its strike changes,
+            // and setting both at once can leave one leg without a quote
+            const cp = side === 'P' ? 'PUT' : 'CALL';
+            const legQuoted = strike => ($('#maincontent').text() || '').replace(/\s+/g, ' ').toUpperCase()
+                .includes(strike.toFixed(2) + ' ' + cp);
+            async function setStrike(sel, val, strike) {
+                setVal(sel, val);
+                try { await waitFor(() => legQuoted(strike), 3000, 'quote ' + strike); return true; }
+                catch (e) {                                   // retry once: re-fire the change
+                    log('no quote yet for', strike, '— retrying');
+                    $(sel).trigger('change');
+                    try { await waitFor(() => legQuoted(strike), 4000, 'quote ' + strike); return true; }
+                    catch (e2) { return false; }
+                }
+            }
+            const q2 = await setStrike('#option_strike2', sL, k.long);
+            await sleep(250);
+            const q3 = await setStrike('#option_strike3', sS, k.short);
+            await sleep(300);
+            const quoteWarn = (!q2 || !q3) ? `\n⚠ Firstrade quote missing for ${!q2 ? k.long : ''}${!q2 && !q3 ? ' and ' : ''}${!q3 ? k.short : ''} — click ⟳ on the form before Preview.` : '';
+
+            // 7) credit + net price
+            pick('#limittype_C3');
+            setVal('input[name="netprice_sp"]', credit, ['keyup', 'change']);
+            await sleep(300);
+
+            // 8) read everything back before preview
+            const want = {
+                '#option_transactionType2': 'BO', '#option_transactionType3': 'SO',
+                '#option_contracts2': String(qty), '#option_contracts3': String(qty),
+                '#option_underlyingsymbol2': ROOT, '#option_underlyingsymbol3': ROOT,
+                '#option_expdate2': exp, '#option_expdate3': exp,
+                '#option_strike2': sL, '#option_strike3': sS,
+                'input[name="netprice_sp"]': credit
+            };
+            const sideId = side === 'P' ? 'put' : 'call';
+            const problem = checkForm(want, sideId);
+            if (problem) throw new Error(problem);
+
+            // form is filled — nothing is sent. Use "Preview order" next.
+            lastFill = { want, sideId, side, k, qty, credit };
+            const [qs, ql] = await quotesP, nat = qs.bid - ql.ask;
+            const over = limitCheck(side, w, qty);
+            status(`✔ Filled: SELL ${ROOT} ${k.short}${side} / BUY ${k.long}${side} x${qty} @ ${credit} cr.\n` +
+                   `Sell ${k.short}${side} bid ${fmt(qs.bid)} · Buy ${k.long}${side} ask ${fmt(ql.ask)} → natural ${isNaN(nat) ? 'n/a' : (nat >= 0 ? 'credit ' : 'debit ') + Math.abs(nat).toFixed(2)}\n` +
+                   `Check the form, then click Preview order.` + quoteWarn + (over ? '\n⚠ Over limit — Preview will be blocked: ' + over : ''),
+                   over ? 'err' : quoteWarn ? 'warn' : 'ok');
+            log('filled', { side, ...k, exp, qty, credit, spot });
+        } catch (e) {
+            status('✖ ' + e.message, 'err'); log('ERROR', e);
+        } finally {
+            setTimeout(() => { busy = false; setButtons(true); }, 1500);
+        }
+    }
+
+    /* ---------- 🛑 Stop-loss: Buy Close STOP 1.00 DAY on every sold leg ---------- */
+    const txt = el => el ? el.textContent.replace(/\s+/g, ' ').trim() : '';
+    const cellLines = td => td ? td.innerHTML.split(/<br\s*\/?>/i)
+        .map(h => h.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').trim()).filter(Boolean) : [];
+    const legKey = (sd, K) => sd + Number(K).toFixed(2);
+    async function fetchDoc(url) {
+        const html = await (await fetch(url, { credentials: 'same-origin', cache: 'no-store' })).text();
+        return new DOMParser().parseFromString(html, 'text/html');
+    }
+    let otherSold = [];                                 // sold legs with another expiry (not handled)
+    async function soldLegs() {                         // today's SPXW short legs from Positions
+        const doc = await fetchDoc('/cgi-bin/acctpositions');
+        if (!doc.querySelector('.positions, #option_positiontable, tr.header_total')) throw new Error('could not read Positions (logged out?)');
+        const today = todayET(), legs = {}; otherSold = [];
+        [...doc.querySelectorAll('tr')].filter(tr => tr.querySelector('td.streaming43')).forEach(tr => {
+            const m = txt(tr.querySelector('td.streaming52 a') || tr.querySelector('td')).match(/^(\S+)\s+(\d\d\/\d\d\/\d{4})\s+([\d.]+)\s+(Call|Put)/i);
+            if (!m || m[1].toUpperCase() !== ROOT) return;
+            const qty = parseFloat(txt(tr.querySelector('td.streaming43')).replace(/,/g, ''));
+            if (!(qty < 0)) return;
+            if (m[2] !== today) { otherSold.push(`${-qty}× ${parseFloat(m[3])}${m[4][0].toUpperCase()} exp ${m[2]}`); return; }
+            const sd = m[4][0].toUpperCase(), K = parseFloat(m[3]), k = legKey(sd, K);
+            legs[k] = legs[k] || { sd, K, qty: 0 };
+            legs[k].qty += -qty;
+        });
+        return Object.values(legs);
+    }
+    async function openStops() {                        // working Buy Close stops, per leg (qty)
+        const doc = await fetchDoc('/cgi-bin/orderstatus');
+        const rows = doc.querySelectorAll('#order_status tbody tr[id]');
+        if (!doc.querySelector('#order_status')) return null;   // could not read
+        const out = {};
+        rows.forEach(tr => {
+            const td = tr.querySelectorAll('td');
+            if (td.length < 9) return;
+            const tx = cellLines(td[1]), qty = cellLines(td[2]), sym = cellLines(td[3]), type = txt(td[4]), st = txt(td[8]);
+            if (tx.length !== 1 || !/buy close/i.test(tx[0]) || !/stop/i.test(type)) return;
+            if (/bought|sold|filled|cancel|reject|expire/i.test(st)) return;   // only working orders
+            const m = (sym[0] || '').match(/^(\S+)\s+(\d\d\/\d\d\/\d{4})\s+([\d.]+)\s+(Call|Put)/i);
+            if (!m || m[1].toUpperCase() !== ROOT || m[2] !== todayET()) return;
+            const k = legKey(m[4][0].toUpperCase(), m[3]);
+            out[k] = (out[k] || 0) + (parseFloat(qty[0]) || 0);
+        });
+        return out;
+    }
+    async function fillStop(leg) {
+        const cp = leg.sd === 'P' ? 'put' : 'call', exp = todayET(), sv = strikeVal(leg.K);
+        if ($('#opt_choice').val() !== 'SO') setVal('#opt_choice', 'SO');
+        await waitFor(() => $('#optionsB_0').is(':visible'), 5000, 'Single Order form');
+        setVal('#option_transactionType1', 'BC');
+        setVal('#option_contracts1', String(leg.qty), ['keyup', 'change']);
+        setVal('#option_underlyingsymbol1', ROOT, ['keyup', 'change', 'blur', 'mouseout']);
+        try { await waitFor(() => hasOpt('#option_expdate1', exp), 3000, 'exp'); }
+        catch (e) { if (window.getExpDate) getExpDate('1'); await waitFor(() => hasOpt('#option_expdate1', exp), 6000, 'exp ' + exp); }
+        setVal('#option_expdate1', exp);
+        pick('#option_callputtype1_' + cp);
+        try { await waitFor(() => hasOpt('#option_strike1', sv), 3000, 'strike'); }
+        catch (e) { if (window.getStrike) getStrike('1'); await waitFor(() => hasOpt('#option_strike1', sv), 6000, 'strike ' + sv); }
+        setVal('#option_strike1', sv);
+        const tag = leg.K.toFixed(2) + ' ' + cp.toUpperCase();
+        try { await waitFor(() => txt($('#optionquoteresult1')[0]).toUpperCase().includes(tag), 4000, 'quote'); }
+        catch (e) { if (window.getSingleOptionquote) getSingleOptionquote('no', '1'); await sleep(1500); }
+        pick('#option_priceType3');                     // Stop
+        await sleep(200);
+        setVal('#option_stopPrice1', STOP_PRICE, ['keyup', 'change']);
+        setVal('#option_duration1', '0');               // Day
+        setVal('#option_qualifier1', '');
+        await sleep(300);
+        const want = { '#option_transactionType1': 'BC', '#option_contracts1': String(leg.qty), '#option_underlyingsymbol1': ROOT,
+                       '#option_expdate1': exp, '#option_strike1': sv, '#option_stopPrice1': STOP_PRICE, '#option_duration1': '0' };
+        for (const [sel, v] of Object.entries(want)) {
+            const got = String($(sel).val() || '').toUpperCase();
+            if (got !== v.toUpperCase()) throw new Error(`stop form check failed ${sel}: got "${got}", want "${v}"`);
+        }
+        if (!$('#option_callputtype1_' + cp).prop('checked')) throw new Error('put/call not set on stop form');
+        if (!$('#option_priceType3').prop('checked')) throw new Error('Stop order type not selected');
+    }
+    // Firstrade error box on the order page ('' if none)
+    const pageError = () => { const e = $('#optionorderpageerror'); return e.closest('.msg_bg').is(':visible') ? txt(e[0]) : ''; };
+    async function freshForm() {                        // back to an empty order form after a submit
+        const done = () => $('.submittedonly1').is(':visible') || $('.previewonly1').is(':visible') || $('#optionorder_submitted_content').is(':visible');
+        if (!done()) return;
+        if (window.headerChange) headerChange('/cgi-bin/option_order');
+        await sleep(800);
+        await waitFor(() => $('#option_transactionType1').length && !done(), 10000, 'a fresh order form');
+        await sleep(500);
+    }
+    async function previewAndSend() {
+        $('#optionorderpageerror').text('');
+        $('#option_previewOrder1')[0].click();                                   // Firstrade Preview
+        const p = await waitFor(() => { const e = pageError(); if (e) return { e };
+            if ($('#option_preview_submitOrder1').is(':visible')) return { ok: 1 }; }, 12000, 'order preview');
+        if (p.e) throw new Error('Firstrade rejected preview: ' + p.e);
+        await sleep(400);
+        $('#option_preview_submitOrder1')[0].click();                            // Send Order (on preview)
+        const c = await waitFor(() => { const e = pageError(); if (e) return { e };
+            if ($('.submittedonly1').is(':visible') || $('#optionorder_submitted_content').is(':visible')) return { ok: 1 }; },
+            15000, 'order confirmation (check Order Status!)');
+        if (c.e) throw new Error('Firstrade rejected order: ' + c.e);
+    }
+    async function stopsNeeded() {
+        const [legs, stops] = await Promise.all([soldLegs(), openStops()]);
+        const need = legs.map(l => ({ ...l, qty: l.qty - ((stops || {})[legKey(l.sd, l.K)] || 0) })).filter(l => l.qty > 0)
+                         .sort((a, b) => a.sd === b.sd ? a.K - b.K : a.sd === 'P' ? -1 : 1);
+        return { legs, need, orderStatusRead: !!stops };
+    }
+    const legName = l => `${l.qty}× ${l.K}${l.sd}`;
+    let stopArmed = 0, stopArmTimer = null;
+    const STOP_LABEL = 'SLOrder';
+    function disarm() { stopArmed = 0; clearTimeout(stopArmTimer); $('#fto-stop').text(STOP_LABEL).removeClass('armed'); }
+
+    // click 1: list the sold legs without a working stop. click 2 (within 8 s): send them all, one after another.
+    async function stopLoss() {
+        if (busy) return;
+        if (!onOptionPage()) return status('✖ open Trading > Options first', 'err');
+        const armed = stopArmed && Date.now() - stopArmed < 8000;
+        busy = true; setButtons(false);
+        try {
+            status('🛑 Reading sold legs and working stop orders…');
+            const { legs, need, orderStatusRead } = await stopsNeeded();
+            if (!orderStatusRead) { disarm(); return status('✖ Could not read Order Status, so existing stops are unknown — not sending (could duplicate). Try again.', 'err'); }
+            if (!legs.length) { disarm(); return status(`No sold ${ROOT} legs expiring today (${todayET()}) — nothing to protect.` +
+                (otherSold.length ? `\nFound sold legs with another expiry (skipped): ${otherSold.join(', ')}` : ''), otherSold.length ? 'warn' : 'ok'); }
+            if (!need.length) { disarm(); return status('✔ Every sold leg already has a working stop.', 'ok'); }
+            const list = need.map(legName).join(', ');
+            if (!armed) {                                           // first click: confirm
+                stopArmed = Date.now();
+                $('#fto-stop').text(`Confirm SLOrder (${need.length})`).addClass('armed');
+                clearTimeout(stopArmTimer); stopArmTimer = setTimeout(disarm, 8000);
+                return status(`🛑 Will send BUY CLOSE · STOP ${STOP_PRICE} · DAY for: ${list}\nClick the red button again within 8 s to send.`, 'warn');
+            }
+            disarm();
+            const sent = [];
+            for (let i = 0; i < need.length; i++) {
+                const leg = need[i];
+                status(`🛑 ${i + 1}/${need.length}: BUY CLOSE ${legName(leg)} STOP ${STOP_PRICE}… (sent so far: ${sent.join(', ') || 'none'})`, 'warn');
+                await freshForm();
+                await fillStop(leg);
+                await previewAndSend();
+                sent.push(legName(leg));
+                log('stop sent', leg);
+                await sleep(800);
+            }
+            await freshForm();
+            await sleep(1500);
+            const after = await stopsNeeded().catch(() => null);
+            const left = after && after.orderStatusRead ? after.need.map(legName).join(', ') : '?';
+            status(`✔ Sent ${sent.length} stop order${sent.length > 1 ? 's' : ''} (STOP ${STOP_PRICE} DAY): ${sent.join(', ')}` +
+                   (left === '' ? '\nOrder Status: every sold leg now has a working stop.' : `\n⚠ Order Status still shows without stop: ${left} (may lag a few seconds — check).`),
+                   left === '' ? 'ok' : 'warn');
+        } catch (e) {
+            disarm(); status('✖ Stop loop stopped: ' + e.message + '\nCheck Order Status before trying again.', 'err'); log('stop error', e);
+        } finally { busy = false; setButtons(true); }
+    }
+
+    function checkForm(want, sideId) {
+        for (const [sel, v] of Object.entries(want)) {
+            const got = String($(sel).val() || '').toUpperCase();
+            if (got !== v.toUpperCase()) return `${sel}: got "${got}", want "${v}"`;
+        }
+        if (!$('#option_callputtype2_' + sideId).prop('checked') || !$('#option_callputtype3_' + sideId).prop('checked'))
+            return 'put/call radio not set';
+        if (!$('#limittype_C3').prop('checked')) return 'Credit not selected';
+        return null;
+    }
+
+    // Preview button: opens Firstrade's preview screen. You still click Send Order yourself.
+    async function preview() {
+        if (busy) return;
+        if (!onOptionPage()) return status('✖ open Trading > Options first', 'err');
+        if (!lastFill) return status('✖ click an OK button first', 'err');
+        busy = true; setButtons(false);
+        try {
+            status('Checking positions and limit…');
+            await loadPositions(true);                               // fresh "done" count
+            const f = lastFill, diff = checkForm(f.want, f.sideId);
+            // use what is actually on the Firstrade form now (in case it was edited by hand)
+            const side = $('#option_callputtype3_put').prop('checked') ? 'P' : $('#option_callputtype3_call').prop('checked') ? 'C' : f.side;
+            const w = Math.abs(parseFloat($('#option_strike2').val()) - parseFloat($('#option_strike3').val()));
+            const qty = parseInt($('#option_contracts3').val(), 10);
+            if (!(w > 0) || !(qty > 0)) return status('✖ Preview blocked: could not read strikes / contracts from the form', 'err');
+            const why = limitCheck(side, w, qty);
+            if (why) { status('✖ Preview blocked: ' + why, 'err'); log('preview blocked', why); return; }
+            if (window.OPT && OPT.opt_preview) OPT.opt_preview('sp');
+            else $('#optionsB_1 a.preview').first().click();
+            if (diff) status(`⚠ Form was changed since fill (${diff}). Preview opened — check it carefully.`, 'warn');
+            else status(`✔ Preview: SELL ${ROOT} ${f.k.short}${f.side} / BUY ${f.k.long}${f.side} x${f.qty} @ ${f.credit} cr. Within limit. Review, then click Send Order yourself.`, 'ok');
+            log('preview requested', f);
+        } catch (e) { status('✖ ' + e.message, 'err'); log('preview error', e); }
+        finally { busy = false; setButtons(true); }
+    }
+
+    /* ---------- live bid/ask under each spread row ---------- */
+    const QROWS = () => [['P', width, '#fto-pq'], ['P', WIDTH2, '#fto-pq2'], ['C', width, '#fto-cq'], ['C', WIDTH2, '#fto-cq2']];
+    async function refreshQuotes() {
+        if (quoteBusy || document.hidden || !onOptionPage() || !(curSpot > 1000)) return;
+        quoteBusy = true;
+        try {
+            const spot = curSpot, need = {}, got = {};
+            for (const [sd, w] of QROWS()) { const k = calc(sd, spot, w); need[sd + k.short] = [sd, k.short]; need[sd + k.long] = [sd, k.long]; }
+            await Promise.all(Object.entries(need).map(async ([key, [sd, st]]) => { got[key] = await optQuote(sd, st); }));
+            const credit = parseFloat($('#fto-credit').val());
+            for (const [sd, w, sel] of QROWS()) {
+                const k = calc(sd, spot, w), qs = got[sd + k.short], ql = got[sd + k.long];
+                if (!qs || !ql) continue;
+                const nat = qs.bid - ql.ask, ok = !isNaN(nat) && nat >= credit;
+                $(sel).html(`bid <b>${fmt(qs.bid)}</b> · ask <b>${fmt(ql.ask)}</b> → ` +
+                    (isNaN(nat) ? '<span style="color:#777">n/a</span>' :
+                     `<span style="color:#000">${nat >= 0 ? 'cr' : 'debit'}</span> <b style="color:${ok ? '#1b5e20' : '#b71c1c'}">${Math.abs(nat).toFixed(2)}</b>`));
+            }
+        } finally { quoteBusy = false; }
+    }
+
+    /* ---------- position-size plan from the Balances page ---------- */
+    let cash = NaN, cashNow = NaN, cashChg = 0;   // cash = start-of-day value used for the plan
+    const money = v => '$' + Math.round(v).toLocaleString('en-US');
+    let cashBusy = false, posBusy = false;
+    async function loadCash() {
+        if (cashBusy) return; cashBusy = true;
+        try {
+            const html = await (await fetch('/cgi-bin/acctbalance', { credentials: 'same-origin', cache: 'no-store' })).text();
+            const t = new DOMParser().parseFromString(html, 'text/html').body.textContent.replace(/\s+/g, ' ');
+            const m = t.match(/Cash Balance\s*\$?\s*(-?[\d,]+\.\d{2})\s*([+-])?\s*\$?\s*([\d,]+\.\d{2})?/i);
+            const nb = v => parseFloat(String(v).replace(/,/g, ''));
+            cashNow = m ? nb(m[1]) : NaN;
+            cashChg = m && m[3] ? (m[2] === '-' ? -1 : 1) * nb(m[3]) : 0;
+            cash = cashNow - cashChg;                  // start of day = current - today's change
+            if (!m) log('Cash Balance not found on balance page:', t.slice(0, 400));
+        } catch (e) { log('balance fetch failed', e); }
+        finally { cashBusy = false; }
+        plan();
+    }
+    // today's SPXW spreads already open, read from the Positions page.
+    // risk = total spread width x contracts per side (e.g. 3 x 10-wide = 30 -> 1.5 in 20w units)
+    let risk = { P: NaN, C: NaN }, unpaired = { P: 0, C: 0 }, posTimer = null;
+    async function loadPositions(force) {
+        if (posBusy && !force) return; posBusy = true;
+        try {
+            const html = await (await fetch('/cgi-bin/acctpositions', { credentials: 'same-origin', cache: 'no-store' })).text();
+            const doc = new DOMParser().parseFromString(html, 'text/html');
+            if (!doc.querySelector('.positions, #option_positiontable, tr.header_total')) {
+                log('positions page not recognised:', html.slice(0, 300)); risk = { P: NaN, C: NaN }; return plan();
+            }
+            const today = todayET(), rk = { P: 0, C: 0 }, q = { P: 0, C: 0 };
+            [...doc.querySelectorAll('tr')].filter(tr => tr.querySelector('td.streaming43')).forEach(tr => {
+                const sym = ((tr.querySelector('td.streaming52 a') || tr.querySelector('td')).textContent || '').trim();
+                const m = sym.match(/^(\S+)\s+(\d\d\/\d\d\/\d{4})\s+([\d.]+)\s+(Call|Put)/i);
+                if (!m || m[1].toUpperCase() !== ROOT || m[2] !== today) return;
+                const qty = parseFloat(tr.querySelector('td.streaming43').textContent.replace(/,/g, '')), K = parseFloat(m[3]);
+                const sd = m[4][0].toUpperCase();
+                if (isNaN(qty)) return;
+                // put spread max loss (SPX -> 0) = sum(-qty*K); call spread max loss (SPX -> inf) = sum(qty*K)
+                rk[sd] += sd === 'P' ? -qty * K : qty * K;
+                q[sd] += qty;
+            });
+            risk = { P: Math.max(0, rk.P), C: Math.max(0, rk.C) };
+            unpaired = q;
+        } catch (e) { log('positions fetch failed', e); risk = { P: NaN, C: NaN }; }
+        finally { posBusy = false; }
+        plan();
+    }
+    const num = v => Number.isInteger(v) ? String(v) : (Math.round(v * 10) / 10).toFixed(1);
+    function limits() {
+        const W = Math.max(width, WIDTH2);
+        const baseMax = Math.max(0, Math.floor(cash / (W * 100 + STOP_PER)));
+        return { W, baseMax, baseAllowed: Math.max(0, baseMax - SPARE) };
+    }
+    // returns null if OK, otherwise the reason this order would break the limit
+    function limitCheck(side, w, qty) {
+        if (isNaN(cash)) return 'cash balance not read — cannot check limit';
+        if (isNaN(risk[side])) return 'positions not read — cannot check limit';
+        const { W, baseAllowed } = limits(), name = side === 'P' ? 'PUT' : 'CALL';
+        const done = risk[side] / W, add = qty * w / W, after = done + add;
+        if (after > baseAllowed + 1e-9)
+            return `${name} would be ${num(after)} of max ${baseAllowed} (in ${W}w): done ${num(done)} + this order ${num(add)}` +
+                   ` (${qty} × ${w}w). Max you can add now: ${Math.max(0, Math.floor((baseAllowed - done) * W / w + 1e-9))} × ${w}w.`;
+        return null;
+    }
+    // contracts dropdown goes up to the narrowest-spread Max Contracts (e.g. 10w max 10 = 5 x 20w)
+    function qtyMax() {
+        if (isNaN(cash)) return MAX_QTY;
+        const { W, baseAllowed } = limits();
+        return Math.max(1, baseAllowed * W / Math.min(width, WIDTH2));
+    }
+    function qtyOptions(n) {
+        const cur = parseInt($('#fto-qty').val(), 10) || DEFAULT_QTY;
+        return Array.from({ length: n }, (_, i) => `<option value="${i + 1}"${i + 1 === cur ? ' selected' : ''}>${i + 1}</option>`).join('');
+    }
+    function syncQtyList() {
+        const n = qtyMax(), $s = $('#fto-qtysel');
+        if ($s.length && $s.children().length !== n && !$s.is(':focus')) $s.html(qtyOptions(n));
+    }
+    function plan() {
+        const el = $('#fto-plan');
+        const ref = '';   // auto-refreshes every PLAN_MS, no manual button needed
+        if (isNaN(cash)) return el.html('<div class="fto-cash"><b class="fto-cv">Cash</b> balance: <span style="color:#777">not available</span>' + ref + '</div>');
+        const sideLine = (sd, w, allowed) => {
+            const name = sd === 'P' ? 'PUT' : 'CALL', col = sd === 'P' ? '#c62828' : '#2e7d32';
+            const lbl = `<b class="fto-sl" style="color:${col}">${name}</b>`;
+            if (isNaN(risk[sd])) return lbl + `<span class="fto-dc">Done <span style="color:#777">?</span></span> (positions not read)`;
+            const done = risk[sd] / w, open = allowed - done;
+            const warn = unpaired[sd] ? ' <span style="color:#b71c1c" title="short and long contracts do not match">⚠ unpaired legs</span>' : '';
+            return lbl + `<span class="fto-dc">Done <b class="fto-num">${num(done)}</b></span>` +
+                   `<span class="fto-dc">Open <b class="fto-num" style="color:${open > 0 ? '#1b5e20' : '#b71c1c'}">${open >= 0 ? num(open) : 'over by ' + num(-open)}</b></span>${warn}`;
+        };
+        // the plan is sized on the WIDEST spread (e.g. 20w); narrower spreads get the same total width,
+        // so 10w max = 20w max x 2. Doing extra 10w can then never eat the room needed for the 20w side.
+        const { W, baseMax, baseAllowed } = limits();
+        const block = (w, cls) => {
+            const margin = w * 100, per = margin + STOP_PER, f = W / w;
+            const max = baseMax * f, allowed = baseAllowed * f;
+            return `<div class="fto-pl ${cls}" title="${w}w: ${money(margin)} margin + ${money(STOP_PER)} stop = ${money(per)} per spread">` +
+                `<b class="fto-plw">${w}w</b> Max Contracts <b class="fto-num" style="color:#0d47a1">${allowed}</b> <span style="color:#888">${w === W ? `(${max} − ${SPARE} side buffer)` : `(= ${baseAllowed} × ${W}w)`}</span><br>` +
+                sideLine('P', w, allowed) + '<br>' + sideLine('C', w, allowed) + `</div>`;
+        };
+        const c2 = v => '$' + Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        setTimeout(syncQtyList, 0);
+        el.html(`<div class="fto-cash"><b class="fto-cv">Cash ==&gt;</b> <b>${c2(cash)}</b> <span style="color:${cashChg >= 0 ? '#1b5e20' : '#b71c1c'}">${cashChg >= 0 ? '+' : '−'}${c2(cashChg)}</span> = <span style="color:#000">${c2(cashNow)}</span>${ref}</div>` + block(width, 'fto-b1') + (WIDTH2 !== width ? block(WIDTH2, 'fto-b2') : ''));
+    }
+
+    /* ---------- panel ---------- */
+    let panel;
+    function status(msg, kind) {
+        const c = { ok: '#1b5e20', err: '#b71c1c', warn: '#e65100' }[kind] || '#333';
+        $('#fto-status').text(msg).css({ color: c, 'white-space': 'pre-line' });
+    }
+    function setButtons(on) { $('#fto-put, #fto-call, #fto-put2, #fto-call2, #fto-prev, #fto-stop').prop('disabled', !on).css('opacity', on ? 1 : 0.5); }
+    function showSpot(s) {
+        const first = !(curSpot > 1000);
+        curSpot = s.spot;
+        if (first) setTimeout(refreshQuotes, 0);      // bid/ask as soon as the panel has a spot price
+        $('#fto-spot').text(s.spot.toFixed(2)).css('color', '#000');
+        $('#fto-src').text(s.src.replace('$', '')); recompute();
+    }
+    function recompute() {
+        const spot = curSpot;
+        if (!(spot > 1000)) return;
+        const col = (n, c) => `<b style="color:${c}">${n}</b>`, RED = '#c62828', GREEN = '#2e7d32';
+        for (const [sd, x] of [['P', 'p'], ['C', 'c']]) {
+            const k = calc(sd, spot);
+            fillSelect(sd, `#fto-${x}sel`, spot, k.short);
+            $(`#fto-${x}l`).text(k.long);
+            $(`#fto-${x}a`).html(itm(sd, k.short, spot) ? '<b style="color:#b71c1c">ITM!</b>' : `${Math.round(Math.abs(k.short - spot))} away`);
+        }
+        const p2 = calc('P', spot, WIDTH2), c2 = calc('C', spot, WIDTH2);
+        $('#fto-pk2').html(`sell ${col(p2.short, RED)} / buy ${col(p2.long, RED)}`);
+        $('#fto-ck2').html(`sell ${col(c2.short, GREEN)} / buy ${col(c2.long, GREEN)}`);
+        $('.fto-wlbl').text(width);
+    }
+    async function refreshSpot() {          // runs every SPOT_MS while the Options page is open
+        if (spotBusy || document.hidden || !onOptionPage()) return;
+        spotBusy = true;
+        try { const s = await getSpot();
+              if (s) showSpot(s); else { $('#fto-spot').css('color', '#999'); $('#fto-src').text('quote not available (stale)'); } }
+        finally { spotBusy = false; }
+    }
+
+    function build() {
+        panel = $(`
+      <div id="fto-panel" style="position:fixed;left:16px;bottom:16px;z-index:99999;background:#fff;border:2px solid #1565c0;
+           border-radius:8px;padding:10px 12px;font:13px sans-serif;box-shadow:0 2px 10px rgba(0,0,0,.3);width:390px">
+        <style>#fto-panel .fto-combo{display:inline-flex;vertical-align:middle;align-items:center;border:1px solid #90caf9;border-radius:12px;background:#e3f2fd;overflow:hidden;transition:box-shadow .15s}#fto-panel .fto-combo:hover,#fto-panel .fto-combo:focus-within{box-shadow:0 0 0 2px rgba(21,101,192,.15)}#fto-panel .fto-combo input{width:26px;border:0;background:transparent;padding:2px 0 2px 9px;font:700 13px sans-serif;color:#0d47a1;outline:none}#fto-panel .fto-combo select{-webkit-appearance:none;appearance:none;width:22px;height:22px;border:0;border-left:1px solid #bbdefb;color:transparent;cursor:pointer;outline:none;background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20width%3D%2710%27%20height%3D%276%27%3E%3Cpath%20d%3D%27M0%200l5%206%205-6z%27%20fill%3D%27%231565c0%27/%3E%3C/svg%3E") no-repeat center/9px 6px}#fto-panel .fto-combo select option{color:#222;background:#fff}#fto-panel .fto-slbtn{margin-left:6px;padding:6px 14px;border-radius:4px;cursor:pointer;font:700 13px sans-serif;color:#fff;background:#c62828;border:0;transition:background .15s}#fto-panel .fto-slbtn:hover{background:#b71c1c}#fto-panel .fto-slbtn.armed{background:#7f0000;box-shadow:0 0 0 3px rgba(198,40,40,.35)}#fto-panel .fto-sep{border-top:1px solid #cfd8dc;margin:7px 0}#fto-panel .fto-q{margin:1px 0 4px 34px;font-size:13px;color:#555;min-height:16px}#fto-panel .fto-q b{color:#222}#fto-panel .fto-cv{color:#0d47a1}#fto-panel .fto-cash{background:#fffde7;padding:4px 8px}#fto-panel .fto-pl{border-top:3px solid #90a4ae;padding:7px 10px}#fto-panel .fto-b1{background:#e3f2fd}#fto-panel .fto-b2{background:#f3e5f5}#fto-panel .fto-sl{display:inline-block;width:44px}#fto-panel .fto-dc{display:inline-block;width:92px}#fto-panel .fto-num{font-size:13px;font-weight:700;background:#fff;border:1px solid #e0d9a8;border-radius:8px;padding:0 6px;display:inline-block;min-width:16px;text-align:center}#fto-panel .fto-plw{display:inline-block;min-width:30px;color:#1565c0}#fto-panel .fto-plan{font-size:12px;line-height:19px;border:1px solid #90a4ae;border-radius:6px;overflow:hidden}#fto-panel .fto-away{font:700 12px sans-serif;margin-bottom:3px}#fto-panel .fto-w{display:inline-block;width:30px}#fto-panel .fto-side{display:flex;align-items:stretch;border-radius:6px;padding:6px 6px 2px}#fto-panel .fto-pbox{border:1px solid #f3b5b0;background:#fff8f7}#fto-panel .fto-cbox{border:1px solid #a5d6a7;background:#f6fbf6}#fto-panel .fto-tall{display:flex;flex-direction:column;margin-right:6px}#fto-panel .fto-tall .fto-arr{flex:1;width:24px;height:auto;font-size:12px;line-height:12px;padding:0;border:1px solid #999;border-radius:3px;background:#f5f5f5;cursor:pointer}#fto-panel .fto-tall .fto-arr+.fto-arr{margin-top:2px}#fto-panel .fto-rows{flex:1}#fto-panel .fto-row{white-space:nowrap;display:flex;align-items:center;gap:4px}#fto-panel .fto-sel{-webkit-appearance:none;appearance:none;font:700 13px sans-serif;padding:2px 20px 2px 9px;border-radius:12px;cursor:pointer;outline:none;background-repeat:no-repeat;background-position:right 7px center;background-size:9px 6px;transition:box-shadow .15s}#fto-panel .fto-sel:hover,#fto-panel .fto-sel:focus{box-shadow:0 0 0 2px rgba(0,0,0,.08)}#fto-panel #fto-psel{color:#c62828;background-color:#fdecea;border:1px solid #f3b5b0;background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20width%3D%2710%27%20height%3D%276%27%3E%3Cpath%20d%3D%27M0%200l5%206%205-6z%27%20fill%3D%27%23c62828%27/%3E%3C/svg%3E")}#fto-panel #fto-csel{color:#2e7d32;background-color:#e8f5e9;border:1px solid #a5d6a7;background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20width%3D%2710%27%20height%3D%276%27%3E%3Cpath%20d%3D%27M0%200l5%206%205-6z%27%20fill%3D%27%232e7d32%27/%3E%3C/svg%3E")}#fto-panel .fto-sel option{color:#222;background:#fff;font-weight:400}#fto-panel .fto-ok{color:#fff;border:0;padding:4px 0;width:38px;border-radius:4px;cursor:pointer;font-weight:700;margin-left:auto}#fto-panel .fto-ud{display:inline-flex;flex-direction:column;vertical-align:middle;margin:0 3px}#fto-panel .fto-arr,#fto-panel .fto-carr,#fto-panel .fto-warr{padding:0 5px;font-size:8px;line-height:10px;height:12px;border:1px solid #999;border-radius:2px;background:#f5f5f5;cursor:pointer}#fto-panel .fto-ud button+button{margin-top:1px}</style>
+        <div style="font-weight:700;color:#1565c0">${ROOT} 0DTE credit spread</div>
+        <div class="fto-sep"></div>
+        <div id="fto-plan" class="fto-plan"><div class="fto-cash">Cash balance: loading…</div></div>
+        <div class="fto-sep"></div>
+        <div>SPX spot <b id="fto-spot" style="font-size:14px">…</b>
+             <span id="fto-src" style="color:#777;font-size:11px">loading…</span></div>
+        <div class="fto-sep"></div>
+        <div style="white-space:nowrap">Contracts <span class="fto-combo"><input id="fto-qty" value="${DEFAULT_QTY}"><select id="fto-qtysel" title="pick contracts">${
+                 qtyOptions(MAX_QTY)}</select></span>
+             &nbsp;Credit <input id="fto-credit" value="${DEFAULT_CREDIT}" style="width:42px"><span class="fto-ud"><button class="fto-carr" data-d="1" title="+0.05">▲</button><button class="fto-carr" data-d="-1" title="-0.05">▼</button></span></div>
+        <div class="fto-sep"></div>
+        <div class="fto-side fto-pbox">
+          <div class="fto-tall"><button class="fto-arr" data-side="P" data-d="-${STEP}" title="strikes -${STEP}">▲</button><button class="fto-arr" data-side="P" data-d="${STEP}" title="strikes +${STEP}">▼</button></div>
+          <div class="fto-rows">
+            <div class="fto-away" style="color:#c62828">PUT · <span id="fto-pa"></span></div>
+            <div class="fto-row"><b class="fto-w" style="color:#c62828"><span class="fto-wlbl">${WIDTH}</span>w</b>
+                 <span id="fto-pk">sell <select id="fto-psel" class="fto-sel"></select> / buy <b id="fto-pl" style="color:#c62828"></b></span>
+                 <button id="fto-put" class="fto-ok" style="background:#c62828">OK</button></div>
+            <div id="fto-pq" class="fto-q"></div>
+            <div class="fto-row"><b class="fto-w" style="color:#c62828">${WIDTH2}w</b> <span id="fto-pk2"></span>
+                 <button id="fto-put2" class="fto-ok" style="background:#c62828">OK</button></div>
+            <div id="fto-pq2" class="fto-q"></div>
+          </div>
+        </div>
+        <div style="height:6px"></div>
+        <div class="fto-side fto-cbox">
+          <div class="fto-tall"><button class="fto-arr" data-side="C" data-d="-${STEP}" title="strikes -${STEP}">▲</button><button class="fto-arr" data-side="C" data-d="${STEP}" title="strikes +${STEP}">▼</button></div>
+          <div class="fto-rows">
+            <div class="fto-away" style="color:#2e7d32">CALL · <span id="fto-ca"></span></div>
+            <div class="fto-row"><b class="fto-w" style="color:#2e7d32"><span class="fto-wlbl">${WIDTH}</span>w</b>
+                 <span id="fto-ck">sell <select id="fto-csel" class="fto-sel"></select> / buy <b id="fto-cl" style="color:#2e7d32"></b></span>
+                 <button id="fto-call" class="fto-ok" style="background:#2e7d32">OK</button></div>
+            <div id="fto-cq" class="fto-q"></div>
+            <div class="fto-row"><b class="fto-w" style="color:#2e7d32">${WIDTH2}w</b> <span id="fto-ck2"></span>
+                 <button id="fto-call2" class="fto-ok" style="background:#2e7d32">OK</button></div>
+            <div id="fto-cq2" class="fto-q"></div>
+          </div>
+        </div>
+        <div style="margin-top:8px"><button id="fto-prev" style="background:#1565c0;color:#fff;border:0;padding:6px 14px;border-radius:4px;cursor:pointer;font-weight:700">Preview order</button>
+             <button id="fto-stop" class="fto-slbtn" title="Sends Buy Close STOP ${STOP_PRICE} DAY for every sold leg without a working stop (click twice to confirm)">SLOrder</button></div>
+        <div class="fto-sep"></div>
+        <div id="fto-status" style="font-size:12px;min-height:16px"></div>
+      </div>`).appendTo('body');
+        $('#fto-qtysel').on('change', function () { $('#fto-qty').val(this.value); });
+        $('#fto-qty').on('input', function () { const v = parseInt(this.value, 10); if (v >= 1 && v <= qtyMax()) $('#fto-qtysel').val(String(v)); });
+        $('#fto-put').on('click', () => fill('P'));
+        $('#fto-call').on('click', () => fill('C'));
+        $('#fto-put2').on('click', () => fill('P', WIDTH2));
+        $('#fto-call2').on('click', () => fill('C', WIDTH2));
+        $('#fto-prev').on('click', preview);
+        $('#fto-stop').on('click', stopLoss);
+        $('#fto-panel').on('click', '.fto-arr', function () { nudge($(this).data('side'), Number($(this).data('d'))); $('.fto-q').css('opacity', .4); refreshQuotes().then(() => $('.fto-q').css('opacity', 1)); });
+        $('#fto-panel').on('click', '.fto-carr', function () {   // credit ±0.05 (min 0.05)
+            const cur = Math.round((parseFloat($('#fto-credit').val()) || 0) * 100);
+            const next = Math.max(5, Math.min(width * 100 - 5, cur + 5 * Number($(this).data('d'))));
+            $('#fto-credit').val((next / 100).toFixed(2));
+        });
+        $('#fto-panel').on('click', '.fto-warr', function () {   // spread width ±5 (5..50)
+            width = Math.max(STEP, Math.min(MAX_WIDTH, width + STEP * Number($(this).data('d'))));
+            $('#fto-wtitle').text(width);
+            plan(); recompute(); $('.fto-q').css('opacity', .4); refreshQuotes().then(() => $('.fto-q').css('opacity', 1));
+        });
+        const requote = () => { $('.fto-q').css('opacity', .4); refreshQuotes().then(() => $('.fto-q').css('opacity', 1)); };
+        $('#fto-psel, #fto-csel').on('change', function () {
+            const sd = this.id === 'fto-psel' ? 'P' : 'C';
+            pickStrike(sd, Number(this.value));
+            this.blur(); requote();
+        });
+    }
+    function toggle() {
+        clearInterval(spotTimer); spotTimer = null; clearInterval(quoteTimer); quoteTimer = null; clearInterval(posTimer); posTimer = null;
+        if (onOptionPage()) {
+            if (!panel) build(); panel.show(); loadCash(); loadPositions();
+            posTimer = setInterval(() => { if (!document.hidden) { loadCash(); loadPositions(); } }, PLAN_MS);
+            refreshSpot(); spotTimer = setInterval(refreshSpot, SPOT_MS);
+            setTimeout(refreshQuotes, 800); quoteTimer = setInterval(refreshQuotes, QUOTE_MS);
+        } else if (panel) panel.hide();
+    }
+    window.addEventListener('hashchange', toggle);
+    toggle();
+})();
