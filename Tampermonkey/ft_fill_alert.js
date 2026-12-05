@@ -3,6 +3,8 @@
     const CHECK_MS = 5000;          // how often to refresh Order Status and look for new fills
     const ACTIVE_FROM = 925;        // only poll between 9:25 and 16:30 ET, Mon-Fri
     const ACTIVE_TO = 1630;
+    const SHORT_BID_ALERT = 0.50;   // Telegram when a SOLD leg's bid goes above this
+    const SHORT_BID_REPEAT_S = 10;  // ...and repeats every 10 s for as long as the bid stays above it
     /* ============================================ */
 
     const log = (...a) => console.log('FT Fill Alert:', ...a);
@@ -220,19 +222,46 @@
         render('last check ' + lastCheck);
     }
 
+    /* ---------- short-leg bid alert: any sold option whose bid goes above SHORT_BID_ALERT ---------- */
+    let bidBusy = false;
+    const bidAlertOn = () => GM_getValue('ftShortBidOff', '') !== today();      // OFF only for the day you switched it off
+    async function checkShortBids() {
+        if (bidBusy || !bidAlertOn()) return; bidBusy = true;
+        try {
+            const html = await (await fetch('/cgi-bin/acctpositions', { credentials: 'same-origin', cache: 'no-store' })).text();
+            const doc = new DOMParser().parseFromString(html, 'text/html');
+            if (!doc.querySelector('.positions, #option_positiontable, tr.header_total')) return;
+            const state = GM_getValue('ftShortBid', {}), day = today();
+            for (const p of parsePositions(doc).pos) {
+                const qty = parseFloat(String(p.qty).replace(/,/g, '')), bid = parseFloat(p.bid);
+                if (!(qty < 0) || isNaN(bid) || !/\d[PC]$/.test(p.sym)) continue;          // sold option legs only
+                const key = day + '|' + p.sym, st = state[key] || {};
+                if (bid > SHORT_BID_ALERT && Date.now() - (st.last || 0) >= SHORT_BID_REPEAT_S * 1000 - 500) {
+                    st.last = Date.now(); state[key] = st; GM_setValue('ftShortBid', state);  // save first: no duplicates from other tabs
+                    sendTelegram(`⚠️ SHORT LEG BID ${bid.toFixed(2)} > ${SHORT_BID_ALERT.toFixed(2)}\n${p.sym}  qty ${p.qty}\n` +
+                                 `bid ${p.bid} / ask ${p.ask} · last ${p.last} · cost ${p.cost} · P/L ${p.pl}  (${etNow().toTimeString().slice(0, 8)} ET)`);
+                }
+            }
+            for (const k in state) if (!k.startsWith(day + '|')) delete state[k];         // keep only today
+            GM_setValue('ftShortBid', state);
+        } catch (e) { log('short bid check failed', e); }
+        finally { bidBusy = false; }
+    }
+
     function tick() {
         const et = etNow(), hm = et.getHours() * 100 + et.getMinutes(), wd = et.getDay();
         check();                                       // read the result of the previous refresh
         if (wd >= 1 && wd <= 5 && hm >= ACTIVE_FROM && hm <= ACTIVE_TO) {
             const r = document.querySelector('#maincontent a.but_refresh, a.but_refresh');
             if (r) r.click();
+            checkShortBids();
         } else render('market closed – not polling');
     }
 
     function render(txt) {
         if (!badge) {
             badge = document.createElement('div');
-            Object.assign(badge.style, { position: 'fixed', right: '16px', bottom: '60px', zIndex: 99999,
+            Object.assign(badge.style, { position: 'fixed', left: '16px', bottom: '60px', zIndex: 99999,
                 background: '#1565c0', color: '#fff', padding: '6px 10px', borderRadius: '6px',
                 font: '600 12px sans-serif', boxShadow: '0 2px 6px rgba(0,0,0,.3)' });
             badge.style.cursor = 'pointer';
@@ -245,6 +274,29 @@
         badge.style.background = ok ? '#1565c0' : '#b71c1c';
         badge.style.display = onOrderStatus() ? 'block' : 'none';
     }
+
+    /* ---------- Positions page: button to switch the short-leg bid alert on / off ---------- */
+    let bidBtn = null;
+    const onPositions = () => location.hash.includes('acctpositions');
+    function renderBidBtn() {
+        if (!bidBtn) {
+            bidBtn = document.createElement('button');
+            Object.assign(bidBtn.style, { position: 'fixed', left: '16px', bottom: '60px', zIndex: 99999,
+                padding: '8px 12px', border: 'none', borderRadius: '6px', color: '#fff',
+                font: '600 13px sans-serif', cursor: 'pointer', boxShadow: '0 2px 6px rgba(0,0,0,.3)' });
+            bidBtn.title = 'Telegram alert every ' + SHORT_BID_REPEAT_S + 's while a sold leg\'s bid is above ' + SHORT_BID_ALERT.toFixed(2) +
+                           '. Turning it OFF lasts until you turn it back on or until tomorrow.';
+            bidBtn.onclick = () => { GM_setValue('ftShortBidOff', bidAlertOn() ? today() : ''); renderBidBtn(); };
+            document.body.appendChild(bidBtn);
+        }
+        const on = bidAlertOn();
+        bidBtn.textContent = on ? `🔔 Short-bid alert ON (> ${SHORT_BID_ALERT.toFixed(2)})` : '🔕 Short-bid alert OFF';
+        bidBtn.style.background = on ? '#e65100' : '#757575';
+        bidBtn.style.display = onPositions() ? 'block' : 'none';
+    }
+    window.addEventListener('hashchange', renderBidBtn);
+    setTimeout(renderBidBtn, 1000);
+    setInterval(() => { if (bidBtn && onPositions()) renderBidBtn(); }, 3000);   // reflect changes made in other tabs
 
     function toggle() {
         clearInterval(timer); timer = null;

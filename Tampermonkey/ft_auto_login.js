@@ -52,7 +52,7 @@
             if (!btn) {
                 btn = document.createElement('button');
                 Object.assign(btn.style, {
-                    position: 'fixed', right: '16px', bottom: '16px', zIndex: 99999,
+                    position: 'fixed', left: '16px', bottom: '16px', zIndex: 99999,
                     padding: '8px 12px', border: 'none', borderRadius: '6px',
                     color: '#fff', font: '600 13px sans-serif', cursor: 'pointer',
                     boxShadow: '0 2px 6px rgba(0,0,0,.3)'
