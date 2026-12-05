@@ -8,6 +8,9 @@
     const DEFAULT_QTY = 1;
     const DEFAULT_CREDIT = '0.05';
     const MAX_QTY = 5;          // contracts cap used only until the cash balance is read; after that the cap = 10w Max Contracts
+    const LOOP_FILL_WAIT_S = 15;  // ↻ loop: seconds to wait for a fill before treating the order as pending
+    const LOOP_MAX = 20;          // ↻ loop: hard cap on orders per run
+    const LOOP_SEND_WAIT_S = 180; // ↻ loop: how long to wait for you to click Send Order on each preview
     const STOP_PRICE = '1.00';  // stop price for the Buy Close stop on every sold leg
     const STOP_PER = 100;       // cash kept per spread for the $1 stop (buy back sold leg) = $1 x 100
     const SPARE = 1;            // spreads' worth of funds kept free (so the call side can be opened after puts)
@@ -385,6 +388,122 @@
         } finally { busy = false; setButtons(true); }
     }
 
+    /* ---------- ↻ Loop: fill + Preview the spread, YOU click Send Order, it waits for the fill,
+       then previews the next one; stops when an order stays pending ----------
+       Click ↻ to start, click it again (Stop) to stop.
+       Before every order: fresh positions + Max Contracts check. Stops on: pending, rejected/cancelled, any error,
+       Max Contracts reached, or LOOP_MAX orders. */
+    let loop = null;                                   // { side, w, btn, stop, armedAt }
+    const spErr = () => { const e = $('#sp_info'); return e.is(':visible') && txt(e[0]) ? txt(e[0]) : pageError(); };
+    const spDone = () => $('#sp_confirmed').is(':visible') || $('#sp_preview').children().length && $('#sp_preview').is(':visible') && /submitted|received|order\s*ref/i.test(txt($('#sp_preview')[0]));
+    async function freshSpreadForm() {
+        const busyForm = () => $('#sp_confirmed').is(':visible') || $('.submittedonly1').is(':visible') || $('#optionorder_submitted_content').is(':visible');
+        if (!busyForm()) return;
+        if (window.headerChange) headerChange('/cgi-bin/option_order');
+        await sleep(800);
+        await waitFor(() => $('#opt_choice').length && !busyForm(), 10000, 'a fresh order form');
+        await sleep(500);
+    }
+    async function previewAndWaitForSend() {       // open Preview, then wait for YOU to click Send Order
+        $('#sp_info').text('').hide();
+        $('#optionorderpageerror').text('');
+        if (window.OPT && OPT.opt_preview) OPT.opt_preview('sp'); else $('#optionsB_1 a.preview').first().click();
+        const findSend = () => [...document.querySelectorAll('#optionsB_1 a, #optionsB_1 button, #optionsB_1 input[type=button], #optionsB_1 input[type=submit], #optionorder_preview_content a, #optionorder_preview_content button')]
+            .find(e => $(e).is(':visible') && /send\s*order|place\s*order|submit\s*order/i.test(e.textContent || e.value || ''));
+        const p = await waitFor(() => { const e = spErr(); if (e) return { e }; if (findSend()) return { ok: 1 }; }, 12000, 'spread preview');
+        if (p.e) throw new Error('Firstrade rejected preview: ' + p.e);
+        const t0 = Date.now();
+        while (Date.now() - t0 < LOOP_SEND_WAIT_S * 1000) {
+            if (loop && loop.stop) return 'stopped';
+            const e = spErr(); if (e) throw new Error('Firstrade rejected order: ' + e);
+            if (spDone() || $('.submittedonly1').is(':visible') || $('#optionorder_submitted_content').is(':visible')) return 'sent';
+            await sleep(500);
+        }
+        return 'timeout';
+    }
+    async function spreadOrders() {                   // today's spread orders on Order Status: [{id, strikes, status}]
+        const doc = await fetchDoc('/cgi-bin/orderstatus');
+        if (!doc.querySelector('#order_status')) return null;
+        return [...doc.querySelectorAll('#order_status tbody tr[id]')].map(tr => {
+            const td = tr.querySelectorAll('td');
+            return { id: tr.id, syms: cellLines(td[3]).join(' | ').toUpperCase(), status: td[8] ? txt(td[8]) : '' };
+        });
+    }
+    async function waitOutcome(before, k, side) {     // find the new order and wait for it to fill
+        const cp = side === 'P' ? 'PUT' : 'CALL';
+        const mine = o => !before.has(o.id) && o.syms.includes(k.short.toFixed(2) + ' ' + cp) && o.syms.includes(k.long.toFixed(2) + ' ' + cp);
+        let seen = null; const t0 = Date.now();
+        while (Date.now() - t0 < (LOOP_FILL_WAIT_S + 10) * 1000) {
+            const list = await spreadOrders().catch(() => null);
+            const o = list && list.find(mine);
+            if (o) {
+                seen = seen || Date.now();
+                if (/cancel|reject|expire/i.test(o.status)) return { state: 'dead', o };
+                if (/bought|sold|filled/i.test(o.status) && !/partial/i.test(o.status)) return { state: 'filled', o };
+                if (Date.now() - seen > LOOP_FILL_WAIT_S * 1000) return { state: 'pending', o };
+            }
+            if (loop && loop.stop) return { state: 'stopped', o };
+            await sleep(1000);
+        }
+        return { state: seen ? 'pending' : 'unknown' };
+    }
+    function loopLabel(btn, t, armed) { $(btn).text(t).toggleClass('armed', !!armed); }
+    async function runLoop(side, w, btn) {
+        const name = `${side === 'P' ? 'PUT' : 'CALL'} ${w}w`, done = [];
+        try {
+            for (let n = 1; n <= LOOP_MAX; n++) {
+                if (loop.stop) { status(`■ Loop ${name} stopped by you after ${done.length} fill(s).`, 'warn'); return; }
+                await waitFor(() => !busy, 6000, 'panel ready');
+                await freshSpreadForm();
+                await loadPositions(true);
+                const qty = parseInt($('#fto-qty').val(), 10);
+                const over = limitCheck(side, w, qty);
+                if (over) { status(`■ Loop ${name} done: ${done.length} filled. Next order would break the limit — ${over}`, done.length ? 'ok' : 'err'); return; }
+                const before = new Set(((await spreadOrders()) || []).map(o => o.id));
+                status(`↻ Loop ${name} #${n}: filling…  (filled so far: ${done.length})`, 'warn');
+                await fill(side, w);
+                if (!lastFill) throw new Error('form fill failed (see message above)');
+                const k = lastFill.k, credit = lastFill.credit;
+                status(`↻ Loop ${name} #${n}: Preview ready — SELL ${k.short}${side} / BUY ${k.long}${side} x${qty} @ ${credit} cr.\n` +
+                       `👉 Check it and click Send Order on the form. (Filled so far: ${done.length})`, 'warn');
+                const sent = await previewAndWaitForSend();
+                if (sent !== 'sent') {
+                    status(`■ Loop ${name}: order #${n} was not sent (${sent === 'stopped' ? 'stopped by you' : 'no Send within ' + LOOP_SEND_WAIT_S + 's'}). ` +
+                           `Filled before it: ${done.length}.`, 'warn');
+                    return;
+                }
+                status(`↻ Loop ${name} #${n}: sent — checking Order Status for the fill…`, 'warn');
+                const out = await waitOutcome(before, k, side);
+                if (out.state === 'filled') { done.push(`${k.short}/${k.long} x${qty}`); log('loop filled', out.o);
+                    status(`✔ Loop ${name} #${n} FILLED — preparing the next order…`, 'ok'); await sleep(800); continue; }
+                const msg = { pending: 'is still PENDING — loop stopped, the order is left working',
+                              dead: `was ${out.o && out.o.status} — loop stopped`,
+                              stopped: 'sent; loop stopped by you',
+                              unknown: 'was sent but not found on Order Status — loop stopped, check Order Status' }[out.state];
+                status(`■ Loop ${name}: order #${n} (SELL ${k.short}${side} / BUY ${k.long}${side} x${qty}) ${msg}.\nFilled before it: ${done.length}${done.length ? ' — ' + done.join(', ') : ''}`, out.state === 'pending' ? 'warn' : 'err');
+                return;
+            }
+            status(`■ Loop ${name}: reached ${LOOP_MAX} orders (LOOP_MAX) — stopped.`, 'warn');
+        } catch (e) {
+            status(`✖ Loop ${name} stopped: ${e.message}\nFilled before the error: ${done.length}. Check Order Status.`, 'err'); log('loop error', e);
+        } finally {
+            loop = null; loopLabel(btn, '↻'); $('.fto-loop').prop('disabled', false).css('opacity', 1);
+        }
+    }
+    function loopClick(btn) {
+        const side = $(btn).data('side'), w = $(btn).data('w') === 'main' ? width : WIDTH2;
+        if (loop) {                                    // running → stop request
+            if (loop.btn === btn) { loop.stop = true; loopLabel(btn, 'stopping…', true); }
+            return;
+        }
+        if (busy) return;
+        if (!onOptionPage()) return status('✖ open Trading > Options first', 'err');
+        loop = { btn, side, w, stop: false };
+        loopLabel(btn, 'Stop', true);
+        $('.fto-loop').not(btn).prop('disabled', true).css('opacity', .4);
+        runLoop(side, w, btn);
+    }
+
     function checkForm(want, sideId) {
         for (const [sel, v] of Object.entries(want)) {
             const got = String($(sel).val() || '').toUpperCase();
@@ -591,7 +710,7 @@
         panel = $(`
       <div id="fto-panel" style="position:fixed;left:16px;bottom:16px;z-index:99999;background:#fff;border:2px solid #1565c0;
            border-radius:8px;padding:10px 12px;font:13px sans-serif;box-shadow:0 2px 10px rgba(0,0,0,.3);width:390px">
-        <style>#fto-panel .fto-combo{display:inline-flex;vertical-align:middle;align-items:center;border:1px solid #90caf9;border-radius:12px;background:#e3f2fd;overflow:hidden;transition:box-shadow .15s}#fto-panel .fto-combo:hover,#fto-panel .fto-combo:focus-within{box-shadow:0 0 0 2px rgba(21,101,192,.15)}#fto-panel .fto-combo input{width:26px;border:0;background:transparent;padding:2px 0 2px 9px;font:700 13px sans-serif;color:#0d47a1;outline:none}#fto-panel .fto-combo select{-webkit-appearance:none;appearance:none;width:22px;height:22px;border:0;border-left:1px solid #bbdefb;color:transparent;cursor:pointer;outline:none;background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20width%3D%2710%27%20height%3D%276%27%3E%3Cpath%20d%3D%27M0%200l5%206%205-6z%27%20fill%3D%27%231565c0%27/%3E%3C/svg%3E") no-repeat center/9px 6px}#fto-panel .fto-combo select option{color:#222;background:#fff}#fto-panel .fto-slbtn{margin-left:6px;padding:6px 14px;border-radius:4px;cursor:pointer;font:700 13px sans-serif;color:#fff;background:#c62828;border:0;transition:background .15s}#fto-panel .fto-slbtn:hover{background:#b71c1c}#fto-panel .fto-slbtn.armed{background:#7f0000;box-shadow:0 0 0 3px rgba(198,40,40,.35)}#fto-panel .fto-sep{border-top:1px solid #cfd8dc;margin:7px 0}#fto-panel .fto-q{margin:1px 0 4px 34px;font-size:13px;color:#555;min-height:16px}#fto-panel .fto-q b{color:#222}#fto-panel .fto-cv{color:#0d47a1}#fto-panel .fto-cash{background:#fffde7;padding:4px 8px}#fto-panel .fto-pl{border-top:3px solid #90a4ae;padding:7px 10px}#fto-panel .fto-b1{background:#e3f2fd}#fto-panel .fto-b2{background:#f3e5f5}#fto-panel .fto-sl{display:inline-block;width:44px}#fto-panel .fto-dc{display:inline-block;width:92px}#fto-panel .fto-num{font-size:13px;font-weight:700;background:#fff;border:1px solid #e0d9a8;border-radius:8px;padding:0 6px;display:inline-block;min-width:16px;text-align:center}#fto-panel .fto-plw{display:inline-block;min-width:30px;color:#1565c0}#fto-panel .fto-plan{font-size:12px;line-height:19px;border:1px solid #90a4ae;border-radius:6px;overflow:hidden}#fto-panel .fto-away{font:700 12px sans-serif;margin-bottom:3px}#fto-panel .fto-w{display:inline-block;width:30px}#fto-panel .fto-side{display:flex;align-items:stretch;border-radius:6px;padding:6px 6px 2px}#fto-panel .fto-pbox{border:1px solid #f3b5b0;background:#fff8f7}#fto-panel .fto-cbox{border:1px solid #a5d6a7;background:#f6fbf6}#fto-panel .fto-tall{display:flex;flex-direction:column;margin-right:6px}#fto-panel .fto-tall .fto-arr{flex:1;width:24px;height:auto;font-size:12px;line-height:12px;padding:0;border:1px solid #999;border-radius:3px;background:#f5f5f5;cursor:pointer}#fto-panel .fto-tall .fto-arr+.fto-arr{margin-top:2px}#fto-panel .fto-rows{flex:1}#fto-panel .fto-row{white-space:nowrap;display:flex;align-items:center;gap:4px}#fto-panel .fto-sel{-webkit-appearance:none;appearance:none;font:700 13px sans-serif;padding:2px 20px 2px 9px;border-radius:12px;cursor:pointer;outline:none;background-repeat:no-repeat;background-position:right 7px center;background-size:9px 6px;transition:box-shadow .15s}#fto-panel .fto-sel:hover,#fto-panel .fto-sel:focus{box-shadow:0 0 0 2px rgba(0,0,0,.08)}#fto-panel #fto-psel{color:#c62828;background-color:#fdecea;border:1px solid #f3b5b0;background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20width%3D%2710%27%20height%3D%276%27%3E%3Cpath%20d%3D%27M0%200l5%206%205-6z%27%20fill%3D%27%23c62828%27/%3E%3C/svg%3E")}#fto-panel #fto-csel{color:#2e7d32;background-color:#e8f5e9;border:1px solid #a5d6a7;background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20width%3D%2710%27%20height%3D%276%27%3E%3Cpath%20d%3D%27M0%200l5%206%205-6z%27%20fill%3D%27%232e7d32%27/%3E%3C/svg%3E")}#fto-panel .fto-sel option{color:#222;background:#fff;font-weight:400}#fto-panel .fto-ok{color:#fff;border:0;padding:4px 0;width:38px;border-radius:4px;cursor:pointer;font-weight:700;margin-left:auto}#fto-panel .fto-ud{display:inline-flex;flex-direction:column;vertical-align:middle;margin:0 3px}#fto-panel .fto-arr,#fto-panel .fto-carr,#fto-panel .fto-warr{padding:0 5px;font-size:8px;line-height:10px;height:12px;border:1px solid #999;border-radius:2px;background:#f5f5f5;cursor:pointer}#fto-panel .fto-ud button+button{margin-top:1px}</style>
+        <style>#fto-panel .fto-combo{display:inline-flex;vertical-align:middle;align-items:center;border:1px solid #90caf9;border-radius:12px;background:#e3f2fd;overflow:hidden;transition:box-shadow .15s}#fto-panel .fto-combo:hover,#fto-panel .fto-combo:focus-within{box-shadow:0 0 0 2px rgba(21,101,192,.15)}#fto-panel .fto-combo input{width:26px;border:0;background:transparent;padding:2px 0 2px 9px;font:700 13px sans-serif;color:#0d47a1;outline:none}#fto-panel .fto-combo select{-webkit-appearance:none;appearance:none;width:22px;height:22px;border:0;border-left:1px solid #bbdefb;color:transparent;cursor:pointer;outline:none;background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20width%3D%2710%27%20height%3D%276%27%3E%3Cpath%20d%3D%27M0%200l5%206%205-6z%27%20fill%3D%27%231565c0%27/%3E%3C/svg%3E") no-repeat center/9px 6px}#fto-panel .fto-combo select option{color:#222;background:#fff}#fto-panel .fto-slbtn{margin-left:6px;padding:6px 14px;border-radius:4px;cursor:pointer;font:700 13px sans-serif;color:#fff;background:#c62828;border:0;transition:background .15s}#fto-panel .fto-slbtn:hover{background:#b71c1c}#fto-panel .fto-slbtn.armed{background:#7f0000;box-shadow:0 0 0 3px rgba(198,40,40,.35)}#fto-panel .fto-sep{border-top:1px solid #cfd8dc;margin:7px 0}#fto-panel .fto-q{margin:1px 0 4px 34px;font-size:13px;color:#555;min-height:16px}#fto-panel .fto-q b{color:#222}#fto-panel .fto-cv{color:#0d47a1}#fto-panel .fto-cash{background:#fffde7;padding:4px 8px}#fto-panel .fto-pl{border-top:3px solid #90a4ae;padding:7px 10px}#fto-panel .fto-b1{background:#e3f2fd}#fto-panel .fto-b2{background:#f3e5f5}#fto-panel .fto-sl{display:inline-block;width:44px}#fto-panel .fto-dc{display:inline-block;width:92px}#fto-panel .fto-num{font-size:13px;font-weight:700;background:#fff;border:1px solid #e0d9a8;border-radius:8px;padding:0 6px;display:inline-block;min-width:16px;text-align:center}#fto-panel .fto-plw{display:inline-block;min-width:30px;color:#1565c0}#fto-panel .fto-plan{font-size:12px;line-height:19px;border:1px solid #90a4ae;border-radius:6px;overflow:hidden}#fto-panel .fto-away{font:700 12px sans-serif;margin-bottom:3px}#fto-panel .fto-w{display:inline-block;width:30px}#fto-panel .fto-side{display:flex;align-items:stretch;border-radius:6px;padding:6px 6px 2px}#fto-panel .fto-pbox{border:1px solid #f3b5b0;background:#fff8f7}#fto-panel .fto-cbox{border:1px solid #a5d6a7;background:#f6fbf6}#fto-panel .fto-tall{display:flex;flex-direction:column;margin-right:6px}#fto-panel .fto-tall .fto-arr{flex:1;width:24px;height:auto;font-size:12px;line-height:12px;padding:0;border:1px solid #999;border-radius:3px;background:#f5f5f5;cursor:pointer}#fto-panel .fto-tall .fto-arr+.fto-arr{margin-top:2px}#fto-panel .fto-rows{flex:1}#fto-panel .fto-row{white-space:nowrap;display:flex;align-items:center;gap:4px}#fto-panel .fto-sel{-webkit-appearance:none;appearance:none;font:700 13px sans-serif;padding:2px 20px 2px 9px;border-radius:12px;cursor:pointer;outline:none;background-repeat:no-repeat;background-position:right 7px center;background-size:9px 6px;transition:box-shadow .15s}#fto-panel .fto-sel:hover,#fto-panel .fto-sel:focus{box-shadow:0 0 0 2px rgba(0,0,0,.08)}#fto-panel #fto-psel{color:#c62828;background-color:#fdecea;border:1px solid #f3b5b0;background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20width%3D%2710%27%20height%3D%276%27%3E%3Cpath%20d%3D%27M0%200l5%206%205-6z%27%20fill%3D%27%23c62828%27/%3E%3C/svg%3E")}#fto-panel #fto-csel{color:#2e7d32;background-color:#e8f5e9;border:1px solid #a5d6a7;background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20width%3D%2710%27%20height%3D%276%27%3E%3Cpath%20d%3D%27M0%200l5%206%205-6z%27%20fill%3D%27%232e7d32%27/%3E%3C/svg%3E")}#fto-panel .fto-sel option{color:#222;background:#fff;font-weight:400}#fto-panel .fto-loop{margin-left:4px;padding:4px 7px;border-radius:4px;border:1px solid #90a4ae;background:#eceff1;color:#37474f;font:700 12px sans-serif;cursor:pointer;min-width:30px}#fto-panel .fto-loop.armed{background:#b71c1c;color:#fff;border-color:#b71c1c}#fto-panel .fto-ok{color:#fff;border:0;padding:4px 0;width:38px;border-radius:4px;cursor:pointer;font-weight:700;margin-left:auto}#fto-panel .fto-ud{display:inline-flex;flex-direction:column;vertical-align:middle;margin:0 3px}#fto-panel .fto-arr,#fto-panel .fto-carr,#fto-panel .fto-warr{padding:0 5px;font-size:8px;line-height:10px;height:12px;border:1px solid #999;border-radius:2px;background:#f5f5f5;cursor:pointer}#fto-panel .fto-ud button+button{margin-top:1px}</style>
         <div style="font-weight:700;color:#1565c0">${ROOT} 0DTE credit spread</div>
         <div class="fto-sep"></div>
         <div id="fto-plan" class="fto-plan"><div class="fto-cash">Cash balance: loading…</div></div>
@@ -609,10 +728,10 @@
             <div class="fto-away" style="color:#c62828">PUT · <span id="fto-pa"></span></div>
             <div class="fto-row"><b class="fto-w" style="color:#c62828"><span class="fto-wlbl">${WIDTH}</span>w</b>
                  <span id="fto-pk">sell <select id="fto-psel" class="fto-sel"></select> / buy <b id="fto-pl" style="color:#c62828"></b></span>
-                 <button id="fto-put" class="fto-ok" style="background:#c62828">OK</button></div>
+                 <button id="fto-put" class="fto-ok" style="background:#c62828">OK</button><button class="fto-loop" data-side="P" data-w="main" title="Loop: Preview → you Send → if filled, next order; if pending, stop">↻</button></div>
             <div id="fto-pq" class="fto-q"></div>
             <div class="fto-row"><b class="fto-w" style="color:#c62828">${WIDTH2}w</b> <span id="fto-pk2"></span>
-                 <button id="fto-put2" class="fto-ok" style="background:#c62828">OK</button></div>
+                 <button id="fto-put2" class="fto-ok" style="background:#c62828">OK</button><button class="fto-loop" data-side="P" data-w="2" title="Loop: Preview → you Send → if filled, next order; if pending, stop">↻</button></div>
             <div id="fto-pq2" class="fto-q"></div>
           </div>
         </div>
@@ -623,10 +742,10 @@
             <div class="fto-away" style="color:#2e7d32">CALL · <span id="fto-ca"></span></div>
             <div class="fto-row"><b class="fto-w" style="color:#2e7d32"><span class="fto-wlbl">${WIDTH}</span>w</b>
                  <span id="fto-ck">sell <select id="fto-csel" class="fto-sel"></select> / buy <b id="fto-cl" style="color:#2e7d32"></b></span>
-                 <button id="fto-call" class="fto-ok" style="background:#2e7d32">OK</button></div>
+                 <button id="fto-call" class="fto-ok" style="background:#2e7d32">OK</button><button class="fto-loop" data-side="C" data-w="main" title="Loop: Preview → you Send → if filled, next order; if pending, stop">↻</button></div>
             <div id="fto-cq" class="fto-q"></div>
             <div class="fto-row"><b class="fto-w" style="color:#2e7d32">${WIDTH2}w</b> <span id="fto-ck2"></span>
-                 <button id="fto-call2" class="fto-ok" style="background:#2e7d32">OK</button></div>
+                 <button id="fto-call2" class="fto-ok" style="background:#2e7d32">OK</button><button class="fto-loop" data-side="C" data-w="2" title="Loop: Preview → you Send → if filled, next order; if pending, stop">↻</button></div>
             <div id="fto-cq2" class="fto-q"></div>
           </div>
         </div>
@@ -642,6 +761,7 @@
         $('#fto-put2').on('click', () => fill('P', WIDTH2));
         $('#fto-call2').on('click', () => fill('C', WIDTH2));
         $('#fto-prev').on('click', preview);
+        $('#fto-panel').on('click', '.fto-loop', function () { loopClick(this); });
         $('#fto-stop').on('click', stopLoss);
         $('#fto-panel').on('click', '.fto-arr', function () { nudge($(this).data('side'), Number($(this).data('d'))); $('.fto-q').css('opacity', .4); refreshQuotes().then(() => $('.fto-q').css('opacity', 1)); });
         $('#fto-panel').on('click', '.fto-carr', function () {   // credit ±0.05 (min 0.05)
