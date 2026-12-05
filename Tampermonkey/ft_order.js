@@ -25,8 +25,9 @@
     const QUOTE_MS = 1000;          // bid/ask refresh interval for the 4 spread rows
     const PLAN_MS = 1000;           // cash + positions refresh for the plan box
     let busy = false, lastFill = null, curSpot = NaN, goodSym = null, spotTimer = null, spotBusy = false, quoteTimer = null, quoteBusy = false, quoteWarned = false;
-    const fixedK = { P: null, C: null };   // sell strike you picked (▲▼ or dropdown); null = automatic
-    const autoK = { P: null, C: null };    // automatic sell strike: farthest from spot whose 20w natural credit >= Credit box
+    // per row: 'P' / 'C' = main (20w) row, 'P2' / 'C2' = 10w row
+    const fixedK = { P: null, C: null, P2: null, C2: null };   // sell strike you picked (▲▼ or dropdown); null = automatic
+    const autoK = { P: null, C: null, P2: null, C2: null };    // automatic: farthest sell strike whose natural credit >= Credit box
     const AUTO_SCAN_S = 15;                // how often the automatic strike is re-scanned
     const AUTO_RANGE = 200;                // scan sell strikes up to this many points from spot
     let width = WIDTH;              // current spread width, changed with the Width ▲▼ arrows
@@ -99,20 +100,24 @@
 
     /* ---------- strikes ---------- */
     function calc(side, spot, w = width) {
-        if (side === 'P') { const short = fixedK.P ?? autoK.P ?? Math.floor((spot - DISTANCE) / STEP) * STEP; return { short, long: short - w }; }
-        const short = fixedK.C ?? autoK.C ?? Math.ceil((spot + DISTANCE) / STEP) * STEP; return { short, long: short + w };
+        const key = side + (w === WIDTH2 && WIDTH2 !== width ? '2' : '');
+        if (side === 'P') { const short = fixedK[key] ?? autoK[key] ?? Math.floor((spot - DISTANCE) / STEP) * STEP; return { short, long: short - w }; }
+        const short = fixedK[key] ?? autoK[key] ?? Math.ceil((spot + DISTANCE) / STEP) * STEP; return { short, long: short + w };
     }
     const itm = (side, short, spot) => side === 'P' ? short >= spot : short <= spot;
-    function nudge(side, d) {
+    function nudge(side, d) {                          // ▲▼ move both rows of this side by 5
         const spot = curSpot;
         if (!(spot > 1000)) return;
-        const next = calc(side, spot).short + d;
-        if (itm(side, next, spot)) { status('✖ short strike would be at/through spot', 'err'); return; }   // never in the money
-        fixedK[side] = next;
+        const rows = [[side, width], [side + '2', WIDTH2]], next = {};
+        for (const [key, w] of rows) {
+            next[key] = calc(side, spot, w).short + d;
+            if (itm(side, next[key], spot)) { status('✖ short strike would be at/through spot', 'err'); return; }   // never in the money
+        }
+        for (const [key] of rows) fixedK[key] = next[key];
         recompute();
     }
-    function pickStrike(side, v) { fixedK[side] = v; recompute(); }
-    function resetStrike(side) { fixedK[side] = null; recompute(); }
+    function pickStrike(key, v) { fixedK[key] = v; recompute(); }
+    function resetStrike(key) { fixedK[key] = null; recompute(); }
 
     // sell-strike dropdown: out-of-the-money strikes, 5 apart, up to 200 points from spot
     function fillSelect(side, sel, spot, short) {
@@ -688,29 +693,32 @@
     }
     // automatic sell strike: quote every strike from just out of the money to AUTO_RANGE away,
     // then take the FARTHEST sell strike where (sell bid - buy ask) for the 20w spread >= Credit box (default 0.05)
-    let scanBusy = false, scanTimer = null, scanNote = { P: '', C: '' };
+    let scanBusy = false, scanTimer = null, scanNote = { P: '', C: '', P2: '', C2: '' };
     async function autoScan() {
         if (scanBusy || document.hidden || !onOptionPage() || !(curSpot > 1000)) return;
         scanBusy = true;
         try {
             const spot = curSpot, target = parseFloat($('#fto-credit').val()) || 0.05;
             for (const sd of ['P', 'C']) {
-                if (fixedK[sd] !== null) continue;                     // you picked a strike: leave it
+                const rows = [[sd, width], [sd + '2', WIDTH2]].filter(([key]) => fixedK[key] === null);   // rows you didn't pick by hand
+                if (!rows.length) continue;
                 const near = sd === 'P' ? Math.ceil(spot / STEP) * STEP - STEP : Math.floor(spot / STEP) * STEP + STEP;
-                const n = AUTO_RANGE / STEP, ks = [];
-                for (let i = 0; i <= n + width / STEP; i++) ks.push(sd === 'P' ? near - i * STEP : near + i * STEP);
+                const n = AUTO_RANGE / STEP, maxW = Math.max(width, WIDTH2), ks = [];
+                for (let i = 0; i <= n + maxW / STEP; i++) ks.push(sd === 'P' ? near - i * STEP : near + i * STEP);
                 const q = {};
                 for (let i = 0; i < ks.length; i += 8)                  // 8 quotes at a time
                     await Promise.all(ks.slice(i, i + 8).map(async K => { q[K] = await optQuote(sd, K); }));
-                let pick = null;
-                for (let i = n; i >= 0; i--) {                          // farthest first
-                    const K = ks[i], L = sd === 'P' ? K - width : K + width;
-                    const nat = q[K] && q[L] ? q[K].bid - q[L].ask : NaN;
-                    if (nat >= target - 1e-9) { pick = K; break; }
+                for (const [key, w] of rows) {
+                    let pick = null;
+                    for (let i = n; i >= 0; i--) {                      // farthest first
+                        const K = ks[i], L = sd === 'P' ? K - w : K + w;
+                        const nat = q[K] && q[L] ? q[K].bid - q[L].ask : NaN;
+                        if (nat >= target - 1e-9) { pick = K; break; }
+                    }
+                    autoK[key] = pick;
+                    scanNote[key] = pick === null ? `no strike gives ${target.toFixed(2)} — using ${DISTANCE} away` : '';
+                    log('auto strike', key, w + 'w', pick, 'target', target);
                 }
-                autoK[sd] = pick;
-                scanNote[sd] = pick === null ? `no strike gives ${target.toFixed(2)} — using ${DISTANCE} away` : '';
-                log('auto strike', sd, pick, 'target', target);
             }
             recompute();
         } catch (e) { log('auto scan error', e); }
@@ -729,8 +737,12 @@
             $(`#fto-${x}a`).html((itm(sd, k.short, spot) ? '<b style="color:#b71c1c">ITM!</b>' : `${Math.round(Math.abs(k.short - spot))} away`) + mode);
         }
         const p2 = calc('P', spot, WIDTH2), c2 = calc('C', spot, WIDTH2);
-        $('#fto-pk2').html(`sell ${col(p2.short, RED)} / buy ${col(p2.long, RED)}`);
-        $('#fto-ck2').html(`sell ${col(c2.short, GREEN)} / buy ${col(c2.long, GREEN)}`);
+        for (const [sd, x, k2] of [['P', 'p', p2], ['C', 'c', c2]]) {
+            fillSelect(sd, `#fto-${x}sel2`, spot, k2.short);
+            $(`#fto-${x}l2`).text(k2.long);
+            const key = sd + '2', mode = fixedK[key] !== null ? '' : autoK[key] !== null ? ' · auto' : scanNote[key] ? ' · no 0.05 → default' : '';
+            $(`#fto-${x}a2`).html(itm(sd, k2.short, spot) ? '<b style="color:#b71c1c">ITM!</b>' : `(${Math.round(Math.abs(k2.short - spot))} away${mode})`);
+        }
         $('.fto-wlbl').text(width);
     }
     async function refreshSpot() {          // runs every SPOT_MS while the Options page is open
@@ -745,7 +757,7 @@
         panel = $(`
       <div id="fto-panel" style="position:fixed;left:16px;bottom:16px;z-index:99999;background:#fff;border:2px solid #1565c0;
            border-radius:8px;padding:10px 12px;font:13px sans-serif;box-shadow:0 2px 10px rgba(0,0,0,.3);width:390px">
-        <style>#fto-panel .fto-combo{display:inline-flex;vertical-align:middle;align-items:center;border:1px solid #90caf9;border-radius:12px;background:#e3f2fd;overflow:hidden;transition:box-shadow .15s}#fto-panel .fto-combo:hover,#fto-panel .fto-combo:focus-within{box-shadow:0 0 0 2px rgba(21,101,192,.15)}#fto-panel .fto-combo input{width:26px;border:0;background:transparent;padding:2px 0 2px 9px;font:700 13px sans-serif;color:#0d47a1;outline:none}#fto-panel .fto-combo select{-webkit-appearance:none;appearance:none;width:22px;height:22px;border:0;border-left:1px solid #bbdefb;color:transparent;cursor:pointer;outline:none;background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20width%3D%2710%27%20height%3D%276%27%3E%3Cpath%20d%3D%27M0%200l5%206%205-6z%27%20fill%3D%27%231565c0%27/%3E%3C/svg%3E") no-repeat center/9px 6px}#fto-panel .fto-combo select option{color:#222;background:#fff}#fto-panel .fto-slbtn{margin-left:6px;padding:6px 14px;border-radius:4px;cursor:pointer;font:700 13px sans-serif;color:#fff;background:#c62828;border:0;transition:background .15s}#fto-panel .fto-slbtn:hover{background:#b71c1c}#fto-panel .fto-slbtn.armed{background:#7f0000;box-shadow:0 0 0 3px rgba(198,40,40,.35)}#fto-panel .fto-sep{border-top:1px solid #cfd8dc;margin:7px 0}#fto-panel .fto-q{margin:1px 0 4px 34px;font-size:13px;color:#555;min-height:16px}#fto-panel .fto-q b{color:#222}#fto-panel .fto-cv{color:#0d47a1}#fto-panel .fto-cash{background:#fffde7;padding:4px 8px}#fto-panel .fto-pl{border-top:3px solid #90a4ae;padding:7px 10px}#fto-panel .fto-b1{background:#e3f2fd}#fto-panel .fto-b2{background:#f3e5f5}#fto-panel .fto-sl{display:inline-block;width:44px}#fto-panel .fto-dc{display:inline-block;width:92px}#fto-panel .fto-num{font-size:13px;font-weight:700;background:#fff;border:1px solid #e0d9a8;border-radius:8px;padding:0 6px;display:inline-block;min-width:16px;text-align:center}#fto-panel .fto-plw{display:inline-block;min-width:30px;color:#1565c0}#fto-panel .fto-plan{font-size:12px;line-height:19px;border:1px solid #90a4ae;border-radius:6px;overflow:hidden}#fto-panel .fto-away{font:700 12px sans-serif;margin-bottom:3px}#fto-panel .fto-w{display:inline-block;width:30px}#fto-panel .fto-side{display:flex;align-items:stretch;border-radius:6px;padding:6px 6px 2px}#fto-panel .fto-pbox{border:1px solid #f3b5b0;background:#fff8f7}#fto-panel .fto-cbox{border:1px solid #a5d6a7;background:#f6fbf6}#fto-panel .fto-tall{display:flex;flex-direction:column;margin-right:6px}#fto-panel .fto-tall .fto-arr{flex:1;width:24px;height:auto;font-size:12px;line-height:12px;padding:0;border:1px solid #999;border-radius:3px;background:#f5f5f5;cursor:pointer}#fto-panel .fto-tall .fto-arr+.fto-arr{margin-top:2px}#fto-panel .fto-rows{flex:1}#fto-panel .fto-row{white-space:nowrap;display:flex;align-items:center;gap:4px}#fto-panel .fto-sel{-webkit-appearance:none;appearance:none;font:700 13px sans-serif;padding:2px 20px 2px 9px;border-radius:12px;cursor:pointer;outline:none;background-repeat:no-repeat;background-position:right 7px center;background-size:9px 6px;transition:box-shadow .15s}#fto-panel .fto-sel:hover,#fto-panel .fto-sel:focus{box-shadow:0 0 0 2px rgba(0,0,0,.08)}#fto-panel #fto-psel{color:#c62828;background-color:#fdecea;border:1px solid #f3b5b0;background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20width%3D%2710%27%20height%3D%276%27%3E%3Cpath%20d%3D%27M0%200l5%206%205-6z%27%20fill%3D%27%23c62828%27/%3E%3C/svg%3E")}#fto-panel #fto-csel{color:#2e7d32;background-color:#e8f5e9;border:1px solid #a5d6a7;background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20width%3D%2710%27%20height%3D%276%27%3E%3Cpath%20d%3D%27M0%200l5%206%205-6z%27%20fill%3D%27%232e7d32%27/%3E%3C/svg%3E")}#fto-panel .fto-sel option{color:#222;background:#fff;font-weight:400}#fto-panel .fto-loop{margin-left:4px;padding:4px 7px;border-radius:4px;border:1px solid #90a4ae;background:#eceff1;color:#37474f;font:700 12px sans-serif;cursor:pointer;min-width:30px}#fto-panel .fto-loop.armed{background:#b71c1c;color:#fff;border-color:#b71c1c}#fto-panel .fto-away{cursor:pointer;user-select:none}#fto-panel .fto-away::after{content:' ▾';color:#777}#fto-panel .fto-side.collapsed .fto-away::after{content:' ▸'}#fto-panel .fto-side.collapsed .fto-tall,#fto-panel .fto-side.collapsed .fto-rows>:not(.fto-away){display:none}#fto-panel .fto-side.collapsed{padding-bottom:6px;opacity:.85}#fto-panel .fto-side.collapsed .fto-away{margin-bottom:0}#fto-panel .fto-ok{color:#fff;border:0;padding:4px 0;width:38px;border-radius:4px;cursor:pointer;font-weight:700;margin-left:auto}#fto-panel .fto-ud{display:inline-flex;flex-direction:column;vertical-align:middle;margin:0 3px}#fto-panel .fto-arr,#fto-panel .fto-carr,#fto-panel .fto-warr{padding:0 5px;font-size:8px;line-height:10px;height:12px;border:1px solid #999;border-radius:2px;background:#f5f5f5;cursor:pointer}#fto-panel .fto-ud button+button{margin-top:1px}</style>
+        <style>#fto-panel .fto-combo{display:inline-flex;vertical-align:middle;align-items:center;border:1px solid #90caf9;border-radius:12px;background:#e3f2fd;overflow:hidden;transition:box-shadow .15s}#fto-panel .fto-combo:hover,#fto-panel .fto-combo:focus-within{box-shadow:0 0 0 2px rgba(21,101,192,.15)}#fto-panel .fto-combo input{width:26px;border:0;background:transparent;padding:2px 0 2px 9px;font:700 13px sans-serif;color:#0d47a1;outline:none}#fto-panel .fto-combo select{-webkit-appearance:none;appearance:none;width:22px;height:22px;border:0;border-left:1px solid #bbdefb;color:transparent;cursor:pointer;outline:none;background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20width%3D%2710%27%20height%3D%276%27%3E%3Cpath%20d%3D%27M0%200l5%206%205-6z%27%20fill%3D%27%231565c0%27/%3E%3C/svg%3E") no-repeat center/9px 6px}#fto-panel .fto-combo select option{color:#222;background:#fff}#fto-panel .fto-slbtn{margin-left:6px;padding:6px 14px;border-radius:4px;cursor:pointer;font:700 13px sans-serif;color:#fff;background:#c62828;border:0;transition:background .15s}#fto-panel .fto-slbtn:hover{background:#b71c1c}#fto-panel .fto-slbtn.armed{background:#7f0000;box-shadow:0 0 0 3px rgba(198,40,40,.35)}#fto-panel .fto-sep{border-top:1px solid #cfd8dc;margin:7px 0}#fto-panel .fto-q{margin:1px 0 4px 34px;font-size:13px;color:#555;min-height:16px}#fto-panel .fto-q b{color:#222}#fto-panel .fto-cv{color:#0d47a1}#fto-panel .fto-cash{background:#fffde7;padding:4px 8px}#fto-panel .fto-pl{border-top:3px solid #90a4ae;padding:7px 10px}#fto-panel .fto-b1{background:#e3f2fd}#fto-panel .fto-b2{background:#f3e5f5}#fto-panel .fto-sl{display:inline-block;width:44px}#fto-panel .fto-dc{display:inline-block;width:92px}#fto-panel .fto-num{font-size:13px;font-weight:700;background:#fff;border:1px solid #e0d9a8;border-radius:8px;padding:0 6px;display:inline-block;min-width:16px;text-align:center}#fto-panel .fto-plw{display:inline-block;min-width:30px;color:#1565c0}#fto-panel .fto-plan{font-size:12px;line-height:19px;border:1px solid #90a4ae;border-radius:6px;overflow:hidden}#fto-panel .fto-away{font:700 12px sans-serif;margin-bottom:3px}#fto-panel .fto-w{display:inline-block;width:30px}#fto-panel .fto-side{display:flex;align-items:stretch;border-radius:6px;padding:6px 6px 2px}#fto-panel .fto-pbox{border:1px solid #f3b5b0;background:#fff8f7}#fto-panel .fto-cbox{border:1px solid #a5d6a7;background:#f6fbf6}#fto-panel .fto-tall{display:flex;flex-direction:column;margin-right:6px}#fto-panel .fto-tall .fto-arr{flex:1;width:24px;height:auto;font-size:12px;line-height:12px;padding:0;border:1px solid #999;border-radius:3px;background:#f5f5f5;cursor:pointer}#fto-panel .fto-tall .fto-arr+.fto-arr{margin-top:2px}#fto-panel .fto-rows{flex:1}#fto-panel .fto-row{white-space:nowrap;display:flex;align-items:center;gap:4px}#fto-panel .fto-sel{-webkit-appearance:none;appearance:none;font:700 13px sans-serif;padding:2px 20px 2px 9px;border-radius:12px;cursor:pointer;outline:none;background-repeat:no-repeat;background-position:right 7px center;background-size:9px 6px;transition:box-shadow .15s}#fto-panel .fto-sel:hover,#fto-panel .fto-sel:focus{box-shadow:0 0 0 2px rgba(0,0,0,.08)}#fto-panel #fto-psel,#fto-panel #fto-psel2{color:#c62828;background-color:#fdecea;border:1px solid #f3b5b0;background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20width%3D%2710%27%20height%3D%276%27%3E%3Cpath%20d%3D%27M0%200l5%206%205-6z%27%20fill%3D%27%23c62828%27/%3E%3C/svg%3E")}#fto-panel #fto-csel,#fto-panel #fto-csel2{color:#2e7d32;background-color:#e8f5e9;border:1px solid #a5d6a7;background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20width%3D%2710%27%20height%3D%276%27%3E%3Cpath%20d%3D%27M0%200l5%206%205-6z%27%20fill%3D%27%232e7d32%27/%3E%3C/svg%3E")}#fto-panel .fto-sel option{color:#222;background:#fff;font-weight:400}#fto-panel .fto-loop{margin-left:4px;padding:4px 7px;border-radius:4px;border:1px solid #90a4ae;background:#eceff1;color:#37474f;font:700 12px sans-serif;cursor:pointer;min-width:30px}#fto-panel .fto-loop.armed{background:#b71c1c;color:#fff;border-color:#b71c1c}#fto-panel .fto-away{cursor:pointer;user-select:none}#fto-panel .fto-away::after{content:' ▾';color:#777}#fto-panel .fto-side.collapsed .fto-away::after{content:' ▸'}#fto-panel .fto-side.collapsed .fto-tall,#fto-panel .fto-side.collapsed .fto-rows>:not(.fto-away){display:none}#fto-panel .fto-side.collapsed{padding-bottom:6px;opacity:.85}#fto-panel .fto-side.collapsed .fto-away{margin-bottom:0}#fto-panel .fto-ok{color:#fff;border:0;padding:4px 0;width:38px;border-radius:4px;cursor:pointer;font-weight:700;margin-left:auto}#fto-panel .fto-ud{display:inline-flex;flex-direction:column;vertical-align:middle;margin:0 3px}#fto-panel .fto-arr,#fto-panel .fto-carr,#fto-panel .fto-warr{padding:0 5px;font-size:8px;line-height:10px;height:12px;border:1px solid #999;border-radius:2px;background:#f5f5f5;cursor:pointer}#fto-panel .fto-ud button+button{margin-top:1px}</style>
         <div style="font-weight:700;color:#1565c0">${ROOT} 0DTE credit spread</div>
         <div class="fto-sep"></div>
         <div id="fto-plan" class="fto-plan"><div class="fto-cash">Cash balance: loading…</div></div>
@@ -765,7 +777,7 @@
                  <span id="fto-pk">sell <select id="fto-psel" class="fto-sel"></select> / buy <b id="fto-pl" style="color:#c62828"></b></span>
                  <button id="fto-put" class="fto-ok" style="background:#c62828">OK</button><button class="fto-loop" data-side="P" data-w="main" title="Loop: Preview → you Send → if filled, next order; if pending, stop">↻</button></div>
             <div id="fto-pq" class="fto-q"></div>
-            <div class="fto-row"><b class="fto-w" style="color:#c62828">${WIDTH2}w</b> <span id="fto-pk2"></span>
+            <div class="fto-row"><b class="fto-w" style="color:#c62828">${WIDTH2}w</b> <span id="fto-pk2">sell <select id="fto-psel2" class="fto-sel"></select> / buy <b id="fto-pl2" style="color:#c62828"></b> <span id="fto-pa2" style="color:#777;font-size:11px"></span></span>
                  <button id="fto-put2" class="fto-ok" style="background:#c62828">OK</button><button class="fto-loop" data-side="P" data-w="2" title="Loop: Preview → you Send → if filled, next order; if pending, stop">↻</button></div>
             <div id="fto-pq2" class="fto-q"></div>
           </div>
@@ -779,7 +791,7 @@
                  <span id="fto-ck">sell <select id="fto-csel" class="fto-sel"></select> / buy <b id="fto-cl" style="color:#2e7d32"></b></span>
                  <button id="fto-call" class="fto-ok" style="background:#2e7d32">OK</button><button class="fto-loop" data-side="C" data-w="main" title="Loop: Preview → you Send → if filled, next order; if pending, stop">↻</button></div>
             <div id="fto-cq" class="fto-q"></div>
-            <div class="fto-row"><b class="fto-w" style="color:#2e7d32">${WIDTH2}w</b> <span id="fto-ck2"></span>
+            <div class="fto-row"><b class="fto-w" style="color:#2e7d32">${WIDTH2}w</b> <span id="fto-ck2">sell <select id="fto-csel2" class="fto-sel"></select> / buy <b id="fto-cl2" style="color:#2e7d32"></b> <span id="fto-ca2" style="color:#777;font-size:11px"></span></span>
                  <button id="fto-call2" class="fto-ok" style="background:#2e7d32">OK</button><button class="fto-loop" data-side="C" data-w="2" title="Loop: Preview → you Send → if filled, next order; if pending, stop">↻</button></div>
             <div id="fto-cq2" class="fto-q"></div>
           </div>
@@ -816,9 +828,9 @@
             plan(); recompute(); $('.fto-q').css('opacity', .4); refreshQuotes().then(() => $('.fto-q').css('opacity', 1));
         });
         const requote = () => { $('.fto-q').css('opacity', .4); refreshQuotes().then(() => $('.fto-q').css('opacity', 1)); };
-        $('#fto-psel, #fto-csel').on('change', function () {
-            const sd = this.id === 'fto-psel' ? 'P' : 'C';
-            pickStrike(sd, Number(this.value));
+        $('#fto-psel, #fto-csel, #fto-psel2, #fto-csel2').on('change', function () {
+            const key = { 'fto-psel': 'P', 'fto-csel': 'C', 'fto-psel2': 'P2', 'fto-csel2': 'C2' }[this.id];
+            pickStrike(key, Number(this.value));
             this.blur(); requote();
         });
     }
