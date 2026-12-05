@@ -5,12 +5,13 @@
     });
 
     const MAIN = 'https://invest.firstrade.com/cgi-bin/main';
-    const EXTRA_TABS = { orders: 'Order Status', positions: 'Positions', options: 'Options' };
-    // extra market tabs opened after the Firstrade tabs, in this order
+    const EXTRA_TABS = { balances: 'Balances', orders: 'Order Status', positions: 'Positions', options: 'Options' };
+    // market tabs, left to right, BEFORE the Firstrade tabs.
+    // The FLogin tab itself becomes the first one (it is the leftmost tab).
     const NEWS_TABS = [
-        'https://www.cnbc.com/',
+        'https://www.marketwatch.com/economy-politics/calendar',
         'https://www.google.com/finance/quote/.INX:INDEXSP',
-        'https://www.marketwatch.com/economy-politics/calendar'
+        'https://www.cnbc.com/'
     ];
     const REFRESH_MS = 1000;   // auto-refresh interval (Positions + Order Status)
 
@@ -91,19 +92,21 @@
         // 1) Extra tab opened by this script: open its page
         if (go && EXTRA_TABS[go]) return clickMenu(EXTRA_TABS[go]);
 
-        // 2) First page right after an FLogin login: open Balances, then the other tabs
+        // 2) First page right after an FLogin login: open all tabs
         const flag = GM_getValue('ftGoBalances', 0);
         if (!flag || Date.now() - flag > 60000) return;
         GM_deleteValue('ftGoBalances');
-        clickMenu('Balances', () => {
-            // wanted order: Balances | blank | Order Status | Positions | Options | CNBC | Google Finance | MarketWatch
-            const urls = ['about:blank',
-                ...Object.keys(EXTRA_TABS).map(k => MAIN + '?ftgo=' + k + '#/cgi-bin/home'),
-                ...NEWS_TABS];
-            // each new tab is inserted right after Balances, so open them in reverse
-            urls.reverse().forEach((url, i) =>
-                setTimeout(() => GM_openInTab(url, { active: false, insert: true }), 700 * i));
-        });
+        // wanted order: Calendar | Google Finance | CNBC | Balances | blank | Order Status | Positions | Options
+        // This tab is the leftmost one, so it turns into the first market tab at the end;
+        // everything else opens to its right.
+        const ft = k => MAIN + '?ftgo=' + k + '#/cgi-bin/home';
+        const urls = [...NEWS_TABS.slice(1),
+            ft('balances'), 'about:blank', ft('orders'), ft('positions'), ft('options')];
+        // each new tab is inserted right after this tab, so open them in reverse
+        urls.reverse().forEach((url, i) =>
+            setTimeout(() => GM_openInTab(url, { active: false, insert: true }), 700 * i));
+        // after the last tab has opened, turn this tab into the first market tab
+        setTimeout(() => location.replace(NEWS_TABS[0]), 700 * urls.length + 500);
         return;
     }
 
