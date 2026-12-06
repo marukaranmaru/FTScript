@@ -1,9 +1,9 @@
 FTScript - Setting up the Firstrade Tampermonkey scripts on a new PC
 =====================================================================
 
-Each script is a pair of files in the Tampermonkey folder:
-  - xxx.user.js  = small stub you install in Tampermonkey
-  - xxx.js       = the real code, which the stub loads from GitHub (master) with @require
+Each script is a pair of files:
+  - Tampermonkey/stub/xxx.user.js  = small stub you install in Tampermonkey
+  - Tampermonkey/code/xxx.js       = the real code, which the stub loads from GitHub (master) with @require
 So you only install the three .user.js stubs. Code changes pushed to master
 reach every PC automatically (Tampermonkey re-downloads the @require file).
 
@@ -24,13 +24,13 @@ STEP 2 - Install the three scripts
 Open each link in Chrome. Tampermonkey shows an install page - click "Install".
 
   1) FT Auto Login   (one-click login, opens tabs, auto-refresh Positions / Order Status)
-     https://raw.githubusercontent.com/marukaranmaru/FTScript/master/Tampermonkey/ft_auto_login.user.js
+     https://raw.githubusercontent.com/marukaranmaru/FTScript/master/Tampermonkey/stub/ft_auto_login.user.js
 
   2) FT Spread Order (SPXW 0DTE credit spread panel on the Options page)
-     https://raw.githubusercontent.com/marukaranmaru/FTScript/master/Tampermonkey/ft_order.user.js
+     https://raw.githubusercontent.com/marukaranmaru/FTScript/master/Tampermonkey/stub/ft_order.user.js
 
   3) FT Fill Alert   (Telegram alerts on fills + short-leg bid alert, /positions /orders /fills /ping)
-     https://raw.githubusercontent.com/marukaranmaru/FTScript/master/Tampermonkey/ft_fill_alert.user.js
+     https://raw.githubusercontent.com/marukaranmaru/FTScript/master/Tampermonkey/stub/ft_fill_alert.user.js
 
 Check the Tampermonkey dashboard: all three should be listed and enabled.
 
