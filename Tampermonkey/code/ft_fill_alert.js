@@ -295,6 +295,38 @@
         bidBtn.style.display = onPositions() ? 'block' : 'none';
     }
     window.addEventListener('hashchange', renderBidBtn);
+
+    /* ---------- Positions page: text block with the current positions (read from this page, every second) ---------- */
+    let posBox = null;
+    function renderPosBox() {
+        if (!onPositions()) { if (posBox) posBox.style.display = 'none'; return; }
+        if (!posBox) {
+            posBox = document.createElement('div');
+            Object.assign(posBox.style, { position: 'fixed', left: '16px', bottom: '104px', zIndex: 99999, background: '#fff',
+                border: '2px solid #1565c0', borderRadius: '8px', padding: '8px 12px', width: '420px', boxSizing: 'border-box',
+                font: '12px Consolas, Menlo, monospace', color: '#222', boxShadow: '0 2px 10px rgba(0,0,0,.3)',
+                whiteSpace: 'pre', maxHeight: '45vh', overflowY: 'auto' });
+            document.body.appendChild(posBox);
+        }
+        posBox.style.display = 'block';
+        const { pos, totals } = parsePositions(document);
+        const esc = t => String(t).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+        const plCol = v => /^\+/.test(v) ? '#1b5e20' : /^-/.test(v) ? '#b71c1c' : '#222';
+        const pad = (t, n) => esc(String(t).padEnd(n));
+        let html = `<div style="font:700 13px sans-serif;color:#1565c0;margin-bottom:4px">Positions · ${etNow().toTimeString().slice(0, 8)} ET</div>`;
+        if (!pos.length) html += 'No open positions.';
+        else {
+            html += `<span style="color:#777">${pad('Symbol', 12)}${pad('Qty', 5)}${pad('Cost', 6)}${pad('Bid', 6)}${pad('Ask', 6)}P/L</span>\n`;
+            for (const p of pos)
+                html += `${pad(p.sym, 12)}<b style="color:${Number(p.qty) < 0 ? '#b71c1c' : '#1b5e20'}">${pad(p.qty, 5)}</b>` +
+                        `${pad(p.cost, 6)}${pad(p.bid, 6)}${pad(p.ask, 6)}<b style="color:${plCol(p.pl)}">${esc(p.pl)}</b>\n`;
+            for (const t of totals)
+                html += `\n<b>${esc(t.name)}</b>  P/L <b style="color:${plCol(t.pl)}">${esc(t.pl)}</b> · day ${esc(t.day)} · MV ${esc(t.mv)}`;
+        }
+        posBox.innerHTML = html;
+    }
+    window.addEventListener('hashchange', renderPosBox);
+    setInterval(renderPosBox, 1000);
     setTimeout(renderBidBtn, 1000);
     setInterval(() => { if (bidBtn && onPositions()) renderBidBtn(); }, 3000);   // reflect changes made in other tabs
 
