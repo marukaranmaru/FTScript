@@ -1,5 +1,6 @@
 FTScript - Setting up the Firstrade Tampermonkey scripts on a new PC
 =====================================================================
+(Using Firefox instead of Chrome, or Firefox on Android? See README_Firefox.txt)
 
 Each script is a pair of files:
   - Tampermonkey/stub/xxx.user.js  = small stub you install in Tampermonkey
