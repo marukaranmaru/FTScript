@@ -86,7 +86,8 @@ STEP 5 - Check it works
     order was sent: the script clicks Firstrade's Edit to get the spread form back
     (or, if that fails / after a sent order, reloads a fresh order form and picks
     Spread), then fills it, so you don't have to pick the strategy again yourself.
-    It waits for Firstrade to finish redrawing the form, forces each leg's quote to
+    It flips each leg to the other Put/Call and back (Firstrade only loads the
+    leg details when that choice changes), waits for the form to settle, forces each leg's quote to
     reload (even when the strike is the same as before), and if anything didn't
     take, resets the form and fills it once more.
     The panel prints this calculation under the cash line.

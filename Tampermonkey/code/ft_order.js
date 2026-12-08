@@ -300,8 +300,13 @@
                     setVal('#option_underlyingsymbol3', ROOT, ['keyup', 'change', 'blur', 'mouseout']);
 
                     // 4) side
-                    pick(side === 'P' ? '#option_callputtype2_put' : '#option_callputtype2_call');
-                    pick(side === 'P' ? '#option_callputtype3_put' : '#option_callputtype3_call');
+                    // switch each leg to the other type and back (like clicking CALL then PUT by hand):
+                    // after Edit, Firstrade only loads the leg details when the Put/Call choice actually changes
+                    const want2 = side === 'P' ? 'put' : 'call', other2 = side === 'P' ? 'call' : 'put';
+                    pick('#option_callputtype2_' + other2); pick('#option_callputtype3_' + other2);
+                    await sleep(400);
+                    pick('#option_callputtype2_' + want2); pick('#option_callputtype3_' + want2);
+                    await sleep(400);
 
                     // 5) expiration = today (load list if needed)
                     try { await waitFor(() => hasOpt('#option_expdate2', exp) && hasOpt('#option_expdate3', exp), 3000, 'exp dates'); }
