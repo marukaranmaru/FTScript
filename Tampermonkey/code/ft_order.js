@@ -202,15 +202,28 @@
     }
 
     // Make sure the Spread order form is on screen and editable. After Firstrade's own Preview
-    // (order details with Edit / Send Order) or after a sent order, the form is gone: reload the
-    // order page, pick Spread again, and wait for the form.
+    // (order details with Edit / Send Order) the form is gone: click Edit to get it back.
+    // If that doesn't work, or after a sent order, reload the order page and pick Spread again.
     async function ensureSpreadForm() {
         const ready = () => $('#optionsB_1').is(':visible') && $('#option_strike2').is(':visible') && $('#option_strike3').is(':visible');
         if ($('#opt_choice').val() === 'SP' && ready()) return;
         const leftForm = () => $('#sp_preview').is(':visible') || $('#sp_confirmed').is(':visible') || $('.previewonly1').is(':visible') ||
                                $('.submittedonly1').is(':visible') || $('#optionorder_preview_content').is(':visible') ||
                                $('#optionorder_submitted_content').is(':visible') || !$('#opt_choice').is(':visible');
-        if (leftForm() && window.headerChange) {
+        // On Firstrade's review step (order details with Edit / Send Order): click its Edit button,
+        // which brings the spread form back
+        const editBtn = [...document.querySelectorAll('#sp_preview a, #sp_preview button, #sp_preview input, #optionsB_1 a, #optionsB_1 button, #optionsB_1 input, ' +
+                                                      '#optionorder_preview_content a, #optionorder_preview_content button, #optionorder_preview_content input, ' +
+                                                      '#maincontent a, #maincontent button, #maincontent input[type=button]')]
+            .find(e => $(e).is(':visible') && /^\s*edit(\s*order)?\s*$/i.test(e.textContent || e.value || ''));
+        if (editBtn && !$('#sp_confirmed').is(':visible') && !$('.submittedonly1').is(':visible')) {
+            status('Back to the spread form (Edit)…');
+            log('review step — clicking Firstrade Edit');
+            editBtn.click();
+            try { await waitFor(ready, 5000, 'spread form after Edit'); await sleep(300); if ($('#opt_choice').val() === 'SP') return; }
+            catch (e) { log('Edit did not bring the form back — reloading the order page'); }
+        }
+        if (leftForm() && window.headerChange) {   // fallback (and after a sent order): reload the order page
             status('Back to a fresh order form…');
             log('order form not editable (preview/confirmation step) — reloading the order page');
             headerChange('/cgi-bin/option_order');
