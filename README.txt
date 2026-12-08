@@ -77,8 +77,10 @@ STEP 5 - Check it works
     the larger of $1,000 (one spread, so the other side can still be opened) or
     $120 x the spreads you can open (stop loss at $1.20). $14,000 -> 12.
     (With 20w shown it is sized on 20w the same way: $2,000 margin, $14,000 -> 6.)
-    OK fills the Firstrade form and then opens Firstrade's Preview by itself
-    (same checks as the Preview order button). You click Send Order yourself.
+    Buttons on each row: F = fill the Firstrade form only. OK = fill the form and
+    open Firstrade's Preview (Max Contracts + quote checks); you click Send Order.
+    Auto = find the strike, fill, Preview and send (below). The old "Preview order"
+    button at the bottom was removed.
     Auto (button on each 10w row): scans the 10w spreads from spot outwards and finds
     the first sell strike where the credit is 0 (sell bid - buy ask <= 0), goes 3
     strikes (15 points) farther out (AUTO_PLACE_AWAY), fills that spread at the
