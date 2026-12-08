@@ -167,7 +167,9 @@
 
     /* ---------- Firstrade form quotes (bid/ask shown on the order form for each leg) ---------- */
     const QUOTE_TRIES = [3000, 4000, 5000, 6000];   // ms to wait on each try (about 18 s in all); Firstrade can be slow
-    const legQuoted = (strike, side) => ($('#maincontent').text() || '').replace(/\s+/g, ' ').toUpperCase()
+    // visible text only (innerText): hidden parts like the old preview details still contain the strike
+    // and made a leg look quoted when it wasn't
+    const legQuoted = (strike, side) => ((($('#maincontent')[0] || {}).innerText) || '').replace(/\s+/g, ' ').toUpperCase()
         .includes(strike.toFixed(2) + ' ' + (side === 'P' ? 'PUT' : 'CALL'));
     // re-ask Firstrade for one leg's quote: fire change again; from the 3rd try, switch the strike away and back
     async function kickQuote(sel, val) {
@@ -177,7 +179,8 @@
     }
     // set one leg's strike and wait until Firstrade shows its quote; true when the quote is there
     async function setStrike(sel, val, strike, side, alreadySet = false) {
-        if (!alreadySet) setVal(sel, val);
+        // same strike as already on the form (e.g. after Edit): Firstrade won't reload its quote, so switch away and back
+        if (!alreadySet) { if ($(sel).val() === val) await kickQuote(sel, val); else setVal(sel, val); }
         for (let i = 0; i < QUOTE_TRIES.length; i++) {
             try { await waitFor(() => legQuoted(strike, side), QUOTE_TRIES[i], 'quote ' + strike); return true; }
             catch (e) {
@@ -239,6 +242,22 @@
         await waitFor(ready, 6000, 'Spread form');
     }
 
+    // wait until Firstrade stops changing the spread form (values unchanged for ~0.6 s, at most 4 s)
+    const FILL_TRIES = 2;
+    async function formSettled(maxMs = 4000) {
+        const snap = () => ['#option_transactionType2', '#option_transactionType3', '#option_contracts2', '#option_contracts3',
+                            '#option_underlyingsymbol2', '#option_underlyingsymbol3', '#option_expdate2', '#option_expdate3',
+                            '#option_strike2', '#option_strike3'].map(sel => $(sel).val() + '|' + $(sel + ' option').length).join(';') +
+                           ';' + $('#optionsB_1').is(':visible');
+        const t0 = Date.now(); let last = snap(), same = 0;
+        await sleep(300);
+        while (Date.now() - t0 < maxMs) {
+            await sleep(200);
+            const now = snap();
+            if (now === last) { if (++same >= 3) return; } else { same = 0; last = now; }
+        }
+    }
+
     async function fill(side, w = width) {
         if (busy) return; busy = true; setButtons(false); lastFill = null;
         try {
@@ -261,56 +280,74 @@
 
             // 1) strategy = Spread, with an editable spread form (also after Firstrade's own Preview step)
             await ensureSpreadForm();
-            if (window.OPT && OPT.reset_order) { OPT.reset_order('sp'); await sleep(400); }
+            await formSettled();                                   // let Firstrade finish redrawing (slow after Edit)
+            if (window.OPT && OPT.reset_order) OPT.reset_order('sp');
+            await formSettled();
 
-            // 2) transactions: leg1 (2) = Buy Open = long, leg2 (3) = Sell Open = short
-            setVal('#option_transactionType2', 'BO'); setVal('#option_transactionType3', 'SO');
+            // 2)-8) fill the legs. Firstrade can still be redrawing the form (e.g. right after Edit),
+            // so if anything didn't take, reset the form and fill it once more.
+            let sL, sS, q2, q3, quoteWarn, want, sideId, problem;
+            for (let attempt = 1; attempt <= FILL_TRIES; attempt++) {
+                try {
+                    // 2) transactions: leg1 (2) = Buy Open = long, leg2 (3) = Sell Open = short
+                    setVal('#option_transactionType2', 'BO'); setVal('#option_transactionType3', 'SO');
 
-            // 3) contracts + symbol (page syncs the other leg on keyup)
-            setVal('#option_contracts2', String(qty), ['keyup', 'change']);
-            setVal('#option_contracts3', String(qty), ['keyup', 'change']);
-            setVal('#option_underlyingsymbol2', ROOT, ['keyup', 'change', 'blur', 'mouseout']);
-            await sleep(300);
-            setVal('#option_underlyingsymbol3', ROOT, ['keyup', 'change', 'blur', 'mouseout']);
+                    // 3) contracts + symbol (page syncs the other leg on keyup)
+                    setVal('#option_contracts2', String(qty), ['keyup', 'change']);
+                    setVal('#option_contracts3', String(qty), ['keyup', 'change']);
+                    setVal('#option_underlyingsymbol2', ROOT, ['keyup', 'change', 'blur', 'mouseout']);
+                    await sleep(300);
+                    setVal('#option_underlyingsymbol3', ROOT, ['keyup', 'change', 'blur', 'mouseout']);
 
-            // 4) side
-            pick(side === 'P' ? '#option_callputtype2_put' : '#option_callputtype2_call');
-            pick(side === 'P' ? '#option_callputtype3_put' : '#option_callputtype3_call');
+                    // 4) side
+                    pick(side === 'P' ? '#option_callputtype2_put' : '#option_callputtype2_call');
+                    pick(side === 'P' ? '#option_callputtype3_put' : '#option_callputtype3_call');
 
-            // 5) expiration = today (load list if needed)
-            try { await waitFor(() => hasOpt('#option_expdate2', exp) && hasOpt('#option_expdate3', exp), 3000, 'exp dates'); }
-            catch (e) { if (window.getExpDate) { getExpDate('2'); getExpDate('3'); }
-                await waitFor(() => hasOpt('#option_expdate2', exp) && hasOpt('#option_expdate3', exp), 6000, 'exp ' + exp + ' (no 0DTE today?)'); }
-            setVal('#option_expdate2', exp); setVal('#option_expdate3', exp);
+                    // 5) expiration = today (load list if needed)
+                    try { await waitFor(() => hasOpt('#option_expdate2', exp) && hasOpt('#option_expdate3', exp), 3000, 'exp dates'); }
+                    catch (e) { if (window.getExpDate) { getExpDate('2'); getExpDate('3'); }
+                        await waitFor(() => hasOpt('#option_expdate2', exp) && hasOpt('#option_expdate3', exp), 6000, 'exp ' + exp + ' (no 0DTE today?)'); }
+                    setVal('#option_expdate2', exp); setVal('#option_expdate3', exp);
 
-            // 6) strikes (load list if needed)
-            const sL = strikeVal(k.long), sS = strikeVal(k.short);
-            try { await waitFor(() => hasOpt('#option_strike2', sL) && hasOpt('#option_strike3', sS), 3000, 'strikes'); }
-            catch (e) { if (window.getStrike) { getStrike('2'); getStrike('3'); }
-                await waitFor(() => hasOpt('#option_strike2', sL) && hasOpt('#option_strike3', sS), 6000, 'strikes ' + sL + '/' + sS); }
-            const q2 = await setStrike('#option_strike2', sL, k.long, side);
-            await sleep(250);
-            const q3 = await setStrike('#option_strike3', sS, k.short, side);
-            await sleep(300);
-            const quoteWarn = (!q2 || !q3) ? `\n⚠ Firstrade quote missing for ${!q2 ? k.long : ''}${!q2 && !q3 ? ' and ' : ''}${!q3 ? k.short : ''} — Preview will try to load it again.` : '';
+                    // 6) strikes (load list if needed)
+                    sL = strikeVal(k.long); sS = strikeVal(k.short);
+                    try { await waitFor(() => hasOpt('#option_strike2', sL) && hasOpt('#option_strike3', sS), 3000, 'strikes'); }
+                    catch (e) { if (window.getStrike) { getStrike('2'); getStrike('3'); }
+                        await waitFor(() => hasOpt('#option_strike2', sL) && hasOpt('#option_strike3', sS), 6000, 'strikes ' + sL + '/' + sS); }
+                    q2 = await setStrike('#option_strike2', sL, k.long, side);
+                    await sleep(250);
+                    q3 = await setStrike('#option_strike3', sS, k.short, side);
+                    await sleep(300);
+                    quoteWarn = (!q2 || !q3) ? `\n⚠ Firstrade quote missing for ${!q2 ? k.long : ''}${!q2 && !q3 ? ' and ' : ''}${!q3 ? k.short : ''} — Preview will try to load it again.` : '';
 
-            // 7) credit + net price
-            pick('#limittype_C3');
-            setVal('input[name="netprice_sp"]', credit, ['keyup', 'change']);
-            await sleep(300);
+                    // 7) credit + net price
+                    pick('#limittype_C3');
+                    setVal('input[name="netprice_sp"]', credit, ['keyup', 'change']);
+                    await sleep(300);
 
-            // 8) read everything back before preview
-            const want = {
-                '#option_transactionType2': 'BO', '#option_transactionType3': 'SO',
-                '#option_contracts2': String(qty), '#option_contracts3': String(qty),
-                '#option_underlyingsymbol2': ROOT, '#option_underlyingsymbol3': ROOT,
-                '#option_expdate2': exp, '#option_expdate3': exp,
-                '#option_strike2': sL, '#option_strike3': sS,
-                'input[name="netprice_sp"]': credit
-            };
-            const sideId = side === 'P' ? 'put' : 'call';
-            const problem = checkForm(want, sideId);
-            if (problem) throw new Error(problem);
+                    // 8) read everything back before preview
+                    want = {
+                        '#option_transactionType2': 'BO', '#option_transactionType3': 'SO',
+                        '#option_contracts2': String(qty), '#option_contracts3': String(qty),
+                        '#option_underlyingsymbol2': ROOT, '#option_underlyingsymbol3': ROOT,
+                        '#option_expdate2': exp, '#option_expdate3': exp,
+                        '#option_strike2': sL, '#option_strike3': sS,
+                        'input[name="netprice_sp"]': credit
+                    };
+                    sideId = side === 'P' ? 'put' : 'call';
+                    problem = checkForm(want, sideId);
+                    if (problem) throw new Error(problem);
+                    break;
+                } catch (e) {
+                    if (attempt >= FILL_TRIES) throw e;
+                    log('fill attempt', attempt, 'failed:', e.message, '— filling again');
+                    status(`Form not ready yet (${e.message}) — filling again (${attempt + 1} of ${FILL_TRIES})…`, 'warn');
+                    await sleep(800);
+                    await ensureSpreadForm();
+                    if (window.OPT && OPT.reset_order) OPT.reset_order('sp');
+                    await formSettled();
+                }
+            }
 
             // form is filled — nothing is sent. Use "Preview order" next.
             lastFill = { want, sideId, side, k, qty, credit };
