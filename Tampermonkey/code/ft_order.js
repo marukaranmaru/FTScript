@@ -12,8 +12,10 @@
     const LOOP_MAX = 20;          // ↻ loop: hard cap on orders per run
     const LOOP_SEND_WAIT_S = 180; // ↻ loop: how long to wait for you to click Send Order on each preview
     const STOP_PRICE = '1.00';  // stop price for the Buy Close stop on every sold leg
-    const STOP_PER = 100;       // cash kept per spread for the $1 stop (buy back sold leg) = $1 x 100
-    const SPARE = 1;            // spreads' worth of funds kept free (so the call side can be opened after puts)
+    const STOP_PER = 120;       // cash needed per spread to buy back the sold leg at the stop: $1.20 x 100
+    // Max Contracts = (cash - reserve) / margin per spread, where
+    // reserve = the larger of: one spread's margin (so the other side can still be opened)
+    //                      or: the stop-loss cash for all the spreads you can open that day (STOP_PER each)
     /* ============================================ */
 
     const $ = window.jQuery;
@@ -645,8 +647,10 @@
     const num = v => Number.isInteger(v) ? String(v) : (Math.round(v * 10) / 10).toFixed(1);
     function limits() {
         const W = Math.max(width, WIDTH2);
-        const baseMax = Math.max(0, Math.floor(cash / (W * 100 + STOP_PER)));
-        return { W, baseMax, baseAllowed: Math.max(0, baseMax - SPARE) };
+        const per = W * 100;                                  // margin per W-wide spread
+        let n = Math.max(0, Math.floor(cash / per));
+        while (n > 0 && n * per + Math.max(per, STOP_PER * n) > cash + 1e-9) n--;
+        return { W, baseAllowed: n, reserve: Math.max(per, STOP_PER * n) };
     }
     // returns null if OK, otherwise the reason this order would break the limit
     function limitCheck(side, w, qty) {
@@ -688,12 +692,13 @@
         };
         // the plan is sized on the WIDEST spread (e.g. 20w); narrower spreads get the same total width,
         // so 10w max = 20w max x 2. Doing extra 10w can then never eat the room needed for the 20w side.
-        const { W, baseMax, baseAllowed } = limits();
+        const { W, baseAllowed, reserve } = limits();
         const block = (w, cls) => {
-            const margin = w * 100, per = margin + STOP_PER, f = W / w;
-            const max = baseMax * f, allowed = baseAllowed * f;
-            return `<div class="fto-pl ${cls}" title="${w}w: ${money(margin)} margin + ${money(STOP_PER)} stop = ${money(per)} per spread">` +
-                `<b class="fto-plw">${w}w</b> Max Contracts <b class="fto-num" style="color:#0d47a1">${allowed}</b> <span style="color:#888">${w === W ? `(${max} − ${SPARE} side buffer)` : `(= ${baseAllowed} × ${W}w)`}</span><br>` +
+            const margin = w * 100, f = W / w;
+            const allowed = baseAllowed * f;
+            const why = reserve > W * 100 ? 'stops for ' + baseAllowed + ' × $' + STOP_PER : 'one spread for the other side';
+            return `<div class="fto-pl ${cls}" title="Max = (cash − reserve ${money(reserve)}) ÷ ${money(W * 100)} margin per ${W}w spread. Reserve = the larger of one spread's margin or $${STOP_PER} stop cash per spread; now: ${why}.">` +
+                `<b class="fto-plw">${w}w</b> Max Contracts <b class="fto-num" style="color:#0d47a1">${allowed}</b> <span style="color:#888">${w === W ? `(reserve ${money(reserve)})` : `(= ${baseAllowed} × ${W}w)`}</span><br>` +
                 sideLine('P', w, allowed) + '<br>' + sideLine('C', w, allowed) + `</div>`;
         };
         const c2 = v => '$' + Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });

@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name         FT Spread Order
-// @version      2.3
+// @version      2.4
 // @description  SPXW 0DTE credit spread panel on the Firstrade Options page
 // @match        https://invest.firstrade.com/cgi-bin/main*
 // @grant        none

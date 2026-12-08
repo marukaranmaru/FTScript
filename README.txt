@@ -71,6 +71,9 @@ STEP 5 - Check it works
   - The Options page shows the spread order panel (buttons at bottom-left).
     SPX spot shows today's change next to it, e.g. "6850.12 ▲ +12.34 (+0.18%)":
     green when SPX is up today, red when down, black when flat or unknown.
+    Max Contracts (20w) = (start-of-day cash - reserve) / $2,000, where reserve is
+    the larger of $2,000 (one spread, so the other side can still be opened) or
+    $120 x the spreads you can open (stop loss at $1.20). $14,000 -> 6.
   - Telegram test message arrives.
 
 
