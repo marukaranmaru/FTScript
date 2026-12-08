@@ -1019,10 +1019,12 @@
         $('#fto-qtysel').on('change', function () { $('#fto-qty').val(this.value); });
         $('#fto-credit').on('change', () => setTimeout(autoScan, 100));
         $('#fto-qty').on('input', function () { const v = parseInt(this.value, 10); if (v >= 1 && v <= qtyMax()) $('#fto-qtysel').val(String(v)); });
-        $('#fto-put').on('click', () => fill('P'));
-        $('#fto-call').on('click', () => fill('C'));
-        $('#fto-put2').on('click', () => fill('P', WIDTH2));
-        $('#fto-call2').on('click', () => fill('C', WIDTH2));
+        // OK = fill the form, then open Firstrade's Preview (you still click Send Order yourself)
+        const okClick = async (side, w) => { await fill(side, w); if (lastFill) await preview(); };
+        $('#fto-put').on('click', () => okClick('P'));
+        $('#fto-call').on('click', () => okClick('C'));
+        $('#fto-put2').on('click', () => okClick('P', WIDTH2));
+        $('#fto-call2').on('click', () => okClick('C', WIDTH2));
         $('#fto-prev').on('click', preview);
         $('#fto-panel').on('click', '.fto-loop', function () { loopClick(this); });
         $('#fto-panel').on('click', '.fto-auto', function () { autoPlace($(this).data('side')); });
