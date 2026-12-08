@@ -183,7 +183,11 @@
         // same strike as already on the form (e.g. after Edit): Firstrade won't reload its quote, so switch away and back
         if (!alreadySet) { if ($(sel).val() === val) await kickQuote(sel, val); else setVal(sel, val); }
         for (let i = 0; i < QUOTE_TRIES.length; i++) {
-            try { await waitFor(() => legQuoted(strike, side), QUOTE_TRIES[i], 'quote ' + strike); return true; }
+            if ($(sel).val() !== val) {                             // list was redrawn and our strike dropped: wait for it, set again
+                try { await waitFor(() => hasOpt(sel, val), 4000, 'strike ' + val); } catch (e) { if (window.getStrike) getStrike(sel.slice(-1)); }
+                setVal(sel, val);
+            }
+            try { await waitFor(() => legQuoted(strike, side) && $(sel).val() === val, QUOTE_TRIES[i], 'quote ' + strike); return true; }
             catch (e) {
                 if (i === QUOTE_TRIES.length - 1) break;
                 log('no Firstrade quote yet for', strike, '— try', i + 2);
@@ -308,18 +312,24 @@
                     await sleep(400);
                     pick('#option_callputtype2_' + want2); pick('#option_callputtype3_' + want2);
                     await sleep(400);
+                    await formSettled(6000);                       // Firstrade reloads the date/strike lists after Put/Call changes
 
                     // 5) expiration = today (load list if needed)
                     try { await waitFor(() => hasOpt('#option_expdate2', exp) && hasOpt('#option_expdate3', exp), 3000, 'exp dates'); }
                     catch (e) { if (window.getExpDate) { getExpDate('2'); getExpDate('3'); }
                         await waitFor(() => hasOpt('#option_expdate2', exp) && hasOpt('#option_expdate3', exp), 6000, 'exp ' + exp + ' (no 0DTE today?)'); }
                     setVal('#option_expdate2', exp); setVal('#option_expdate3', exp);
+                    // the strike lists reload after the date is set (slow): wait until they stop changing,
+                    // otherwise the old list is still there and the strike we pick gets wiped
+                    await sleep(400);
+                    await formSettled(8000);
 
                     // 6) strikes (load list if needed)
                     sL = strikeVal(k.long); sS = strikeVal(k.short);
                     try { await waitFor(() => hasOpt('#option_strike2', sL) && hasOpt('#option_strike3', sS), 3000, 'strikes'); }
                     catch (e) { if (window.getStrike) { getStrike('2'); getStrike('3'); }
                         await waitFor(() => hasOpt('#option_strike2', sL) && hasOpt('#option_strike3', sS), 6000, 'strikes ' + sL + '/' + sS); }
+                    await formSettled(4000);
                     q2 = await setStrike('#option_strike2', sL, k.long, side);
                     await sleep(250);
                     q3 = await setStrike('#option_strike3', sS, k.short, side);
