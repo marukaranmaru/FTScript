@@ -77,6 +77,12 @@ STEP 5 - Check it works
     the larger of $1,000 (one spread, so the other side can still be opened) or
     $120 x the spreads you can open (stop loss at $1.20). $14,000 -> 12.
     (With 20w shown it is sized on 20w the same way: $2,000 margin, $14,000 -> 6.)
+    Auto (button on each 10w row): scans the 10w spreads from spot outwards and finds
+    the first sell strike where the credit is 0 (sell bid - buy ask <= 0), goes 3
+    strikes (15 points) farther out (AUTO_PLACE_AWAY), fills that spread at the
+    Credit box price and contracts, and opens Firstrade's Preview. Nothing is sent:
+    you click Send Order yourself. Example: puts 7170/7160 at 0.25/0.25 -> credit 0
+    -> sells 7155 / buys 7145. ⟲ reset puts the row back to automatic.
     Slow Firstrade quotes: after OK fills a leg's strike, the script waits for
     Firstrade's bid/ask for that leg (up to ~18 s, re-asking it), and Preview
     re-checks both legs first. If Firstrade still says "Quote information for

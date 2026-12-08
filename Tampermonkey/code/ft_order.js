@@ -4,6 +4,7 @@
     const DISTANCE = 50;        // short strike distance from SPX spot
     const WIDTH = 20;           // main spread width (long = short -/+ 20), changed with wide ▲▼
     const WIDTH2 = 10;          // second, narrower spread shown under each side
+    const AUTO_PLACE_AWAY = 3;  // Auto place: go this many strikes (x STEP points) farther out than the zero-credit strike
     const SHOW_MAIN = false;    // false = 10w only: the 20w PUT/CALL rows are hidden and Max Contracts is sized on 10w.
                                 // Set to true to bring the 20w rows back.
     const STEP = 5;             // strike increment used for rounding
@@ -846,7 +847,7 @@
         const c = { ok: '#1b5e20', err: '#b71c1c', warn: '#e65100' }[kind] || '#333';
         $('#fto-status').text(msg).css({ color: c, 'white-space': 'pre-line' });
     }
-    function setButtons(on) { $('#fto-put, #fto-call, #fto-put2, #fto-call2, #fto-prev, #fto-stop').prop('disabled', !on).css('opacity', on ? 1 : 0.5); }
+    function setButtons(on) { $('#fto-put, #fto-call, #fto-put2, #fto-call2, #fto-prev, #fto-stop, .fto-auto').prop('disabled', !on).css('opacity', on ? 1 : 0.5); }
     function showSpot(s) {
         const first = !(curSpot > 1000);
         curSpot = s.spot;
@@ -891,6 +892,43 @@
             recompute();
         } catch (e) { log('auto scan error', e); }
         finally { scanBusy = false; }
+    }
+
+    /* ---------- Auto place (10w): find where the spread's credit hits 0, go AUTO_PLACE_AWAY strikes farther out,
+       fill that spread at the Credit box price and open Firstrade's Preview. You click Send Order yourself. ---------- */
+    async function zeroCreditStrike(side, w) {
+        const spot = curSpot;
+        if (!(spot > 1000)) throw new Error('no SPX spot yet');
+        const near = side === 'P' ? Math.ceil(spot / STEP) * STEP - STEP : Math.floor(spot / STEP) * STEP + STEP;
+        const n = AUTO_RANGE / STEP, ks = [];
+        for (let i = 0; i <= n + w / STEP; i++) ks.push(side === 'P' ? near - i * STEP : near + i * STEP);
+        const q = {};
+        for (let i = 0; i < ks.length; i += 8)                      // 8 quotes at a time
+            await Promise.all(ks.slice(i, i + 8).map(async K => { q[K] = await optQuote(side, K); }));
+        for (let i = 0; i <= n; i++) {                              // from spot outwards: first strike where sell bid - buy ask <= 0
+            const K = ks[i], L = side === 'P' ? K - w : K + w;
+            const nat = q[K] && q[L] ? q[K].bid - q[L].ask : NaN;
+            if (isNaN(nat)) continue;
+            if (nat <= 1e-9) return { K, L, bid: q[K].bid, ask: q[L].ask, nat };
+        }
+        return null;
+    }
+    async function autoPlace(side) {
+        if (busy) return;
+        const tag = side === 'P' ? 'PUT' : 'CALL', w = WIDTH2;
+        try {
+            status(`Auto place ${tag}: scanning ${w}w spreads for the strike where the credit is 0…`);
+            const z = await zeroCreditStrike(side, w);
+            if (!z) { status(`✖ Auto place ${tag}: no ${w}w spread within ${AUTO_RANGE} points has a 0 credit`, 'err'); return; }
+            const target = side === 'P' ? z.K - AUTO_PLACE_AWAY * STEP : z.K + AUTO_PLACE_AWAY * STEP;
+            log('auto place', tag, 'zero credit at', z, '→ sell', target);
+            fixedK[side + '2'] = target; recompute();               // show it on the 10w row
+            status(`Auto place ${tag}: credit is 0 at ${z.K}/${z.L} (bid ${fmt(z.bid)} − ask ${fmt(z.ask)}) → ` +
+                   `${AUTO_PLACE_AWAY} strikes out: SELL ${target} / BUY ${side === 'P' ? target - w : target + w}. Filling…`);
+            await fill(side, w);
+            if (!lastFill) return;                                   // fill showed its own error
+            await preview();                                         // opens Firstrade Preview; you click Send Order
+        } catch (e) { status('✖ Auto place: ' + e.message, 'err'); log('auto place error', e); }
     }
 
     function recompute() {
@@ -953,7 +991,7 @@
             <div id="fto-pq" class="fto-q fto-main"></div>
             <div class="fto-rowsep fto-main"></div>
             <div class="fto-row"><b class="fto-w" style="color:#c62828">${WIDTH2}w</b> <span id="fto-pk2">sell <select id="fto-psel2" class="fto-sel"></select> / buy <b id="fto-pl2" style="color:#c62828"></b> <span id="fto-pa2" style="color:#777;font-size:11px"></span></span>
-                 <button id="fto-put2" class="fto-ok" style="background:#c62828">OK</button><button class="fto-loop" data-side="P" data-w="2" title="Loop: Preview → you Send → if filled, next order; if pending, stop">↻</button></div>
+                 <button id="fto-put2" class="fto-ok" style="background:#c62828">OK</button><button class="fto-loop" data-side="P" data-w="2" title="Loop: Preview → you Send → if filled, next order; if pending, stop">↻</button><button class="fto-auto" data-side="P" title="Auto place: find the strike where the put spread credit is 0, go ${AUTO_PLACE_AWAY} strikes farther out, fill and open Preview (you click Send Order)" style="margin-left:4px;padding:4px 6px;border-radius:4px;border:1px solid #c62828;background:#fff;color:#c62828;font:700 11px sans-serif;cursor:pointer">Auto</button></div>
             <div id="fto-pq2" class="fto-q"></div>
           </div>
         </div>
@@ -968,7 +1006,7 @@
             <div id="fto-cq" class="fto-q fto-main"></div>
             <div class="fto-rowsep fto-main"></div>
             <div class="fto-row"><b class="fto-w" style="color:#2e7d32">${WIDTH2}w</b> <span id="fto-ck2">sell <select id="fto-csel2" class="fto-sel"></select> / buy <b id="fto-cl2" style="color:#2e7d32"></b> <span id="fto-ca2" style="color:#777;font-size:11px"></span></span>
-                 <button id="fto-call2" class="fto-ok" style="background:#2e7d32">OK</button><button class="fto-loop" data-side="C" data-w="2" title="Loop: Preview → you Send → if filled, next order; if pending, stop">↻</button></div>
+                 <button id="fto-call2" class="fto-ok" style="background:#2e7d32">OK</button><button class="fto-loop" data-side="C" data-w="2" title="Loop: Preview → you Send → if filled, next order; if pending, stop">↻</button><button class="fto-auto" data-side="C" title="Auto place: find the strike where the call spread credit is 0, go ${AUTO_PLACE_AWAY} strikes farther out, fill and open Preview (you click Send Order)" style="margin-left:4px;padding:4px 6px;border-radius:4px;border:1px solid #2e7d32;background:#fff;color:#2e7d32;font:700 11px sans-serif;cursor:pointer">Auto</button></div>
             <div id="fto-cq2" class="fto-q"></div>
           </div>
         </div>
@@ -987,6 +1025,7 @@
         $('#fto-call2').on('click', () => fill('C', WIDTH2));
         $('#fto-prev').on('click', preview);
         $('#fto-panel').on('click', '.fto-loop', function () { loopClick(this); });
+        $('#fto-panel').on('click', '.fto-auto', function () { autoPlace($(this).data('side')); });
         // PUT / CALL tiles: open one, the other closes. PUT is open when the page loads.
         const openSide = x => $('#fto-panel .fto-side').each(function () { $(this).toggleClass('collapsed', $(this).data('x') !== x); });
         $('#fto-panel').on('click', '.fto-away', function () { openSide($(this).closest('.fto-side').data('x')); });
