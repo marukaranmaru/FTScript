@@ -175,8 +175,9 @@
     // re-ask Firstrade for one leg's quote: fire change again; from the 3rd try, switch the strike away and back
     async function kickQuote(sel, val) {
         const alt = $(sel + ' option').filter((i, o) => o.value && o.value !== val).first().val();
-        if (alt) { setVal(sel, alt); await sleep(400); }
+        if (alt) { setVal(sel, alt); await sleep(400); await formSettled(3000); }
         setVal(sel, val);
+        await sleep(300);
     }
     // set one leg's strike and wait until Firstrade shows its quote; true when the quote is there
     async function setStrike(sel, val, strike, side, alreadySet = false) {
@@ -249,11 +250,15 @@
 
     // wait until Firstrade stops changing the spread form (values unchanged for ~0.6 s, at most 4 s)
     const FILL_TRIES = 2;
-    async function formSettled(maxMs = 4000) {
-        const snap = () => ['#option_transactionType2', '#option_transactionType3', '#option_contracts2', '#option_contracts3',
-                            '#option_underlyingsymbol2', '#option_underlyingsymbol3', '#option_expdate2', '#option_expdate3',
-                            '#option_strike2', '#option_strike3'].map(sel => $(sel).val() + '|' + $(sel + ' option').length).join(';') +
-                           ';' + $('#optionsB_1').is(':visible');
+    const SPREAD_SELS = ['#option_transactionType2', '#option_transactionType3', '#option_contracts2', '#option_contracts3',
+                         '#option_underlyingsymbol2', '#option_underlyingsymbol3', '#option_expdate2', '#option_expdate3',
+                         '#option_strike2', '#option_strike3'];
+    const SINGLE_SELS = ['#option_transactionType1', '#option_contracts1', '#option_underlyingsymbol1', '#option_expdate1', '#option_strike1'];
+    // every dropdown that Firstrade looks up (date list after the symbol, strike list after the date or Put/Call)
+    // is followed by this wait, so we never pick from a list that is still being replaced
+    async function formSettled(maxMs = 4000, sels = SPREAD_SELS) {
+        const snap = () => sels.map(sel => $(sel).val() + '|' + $(sel + ' option').length + '|' + $(sel + ' option').first().val()).join(';') +
+                           ';' + $('#optionsB_1').is(':visible') + $('#optionsB_0').is(':visible');
         const t0 = Date.now(); let last = snap(), same = 0;
         await sleep(300);
         while (Date.now() - t0 < maxMs) {
@@ -303,6 +308,8 @@
                     setVal('#option_underlyingsymbol2', ROOT, ['keyup', 'change', 'blur', 'mouseout']);
                     await sleep(300);
                     setVal('#option_underlyingsymbol3', ROOT, ['keyup', 'change', 'blur', 'mouseout']);
+                    await sleep(300);
+                    await formSettled(6000);                       // date lists load after the symbol
 
                     // 4) side
                     // switch each leg to the other type and back (like clicking CALL then PUT by hand):
@@ -429,16 +436,24 @@
         const cp = leg.sd === 'P' ? 'put' : 'call', exp = todayET(), sv = strikeVal(leg.K);
         if ($('#opt_choice').val() !== 'SO') setVal('#opt_choice', 'SO');
         await waitFor(() => $('#optionsB_0').is(':visible'), 5000, 'Single Order form');
+        await formSettled(4000, SINGLE_SELS);
         setVal('#option_transactionType1', 'BC');
         setVal('#option_contracts1', String(leg.qty), ['keyup', 'change']);
         setVal('#option_underlyingsymbol1', ROOT, ['keyup', 'change', 'blur', 'mouseout']);
+        await sleep(300); await formSettled(6000, SINGLE_SELS);   // date list loads after the symbol
         try { await waitFor(() => hasOpt('#option_expdate1', exp), 3000, 'exp'); }
         catch (e) { if (window.getExpDate) getExpDate('1'); await waitFor(() => hasOpt('#option_expdate1', exp), 6000, 'exp ' + exp); }
         setVal('#option_expdate1', exp);
+        await sleep(300); await formSettled(6000, SINGLE_SELS);   // strike list loads after the date
         pick('#option_callputtype1_' + cp);
+        await sleep(300); await formSettled(6000, SINGLE_SELS);   // and again after Put/Call
         try { await waitFor(() => hasOpt('#option_strike1', sv), 3000, 'strike'); }
         catch (e) { if (window.getStrike) getStrike('1'); await waitFor(() => hasOpt('#option_strike1', sv), 6000, 'strike ' + sv); }
         setVal('#option_strike1', sv);
+        await sleep(300); await formSettled(4000, SINGLE_SELS);
+        if ($('#option_strike1').val() !== sv) {                  // list redrawn and strike dropped: pick it again
+            await waitFor(() => hasOpt('#option_strike1', sv), 6000, 'strike ' + sv); setVal('#option_strike1', sv); await sleep(300);
+        }
         const tag = leg.K.toFixed(2) + ' ' + cp.toUpperCase();
         try { await waitFor(() => txt($('#optionquoteresult1')[0]).toUpperCase().includes(tag), 4000, 'quote'); }
         catch (e) { if (window.getSingleOptionquote) getSingleOptionquote('no', '1'); await sleep(1500); }

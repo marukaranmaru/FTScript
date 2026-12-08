@@ -98,7 +98,9 @@ STEP 5 - Check it works
     (or, if that fails / after a sent order, reloads a fresh order form and picks
     Spread), then fills it, so you don't have to pick the strategy again yourself.
     It flips each leg to the other Put/Call and back (Firstrade only loads the
-    leg details when that choice changes), waits for the date and strike lists to
+    leg details when that choice changes), after every Firstrade lookup (date list
+    after the symbol, strike list after the date or Put/Call - spread and stop-loss
+    forms) waits until the list stops changing, waits for the date and strike lists to
     finish reloading (after the Put/Call switch and after the date is set) before
     picking strikes, re-picks a strike if Firstrade redraws the list, waits for the form to settle, forces each leg's quote to
     reload (even when the strike is the same as before), and if anything didn't
