@@ -268,6 +268,10 @@
         }
     }
 
+    // fill() keeps the buttons locked for 1.5 s after it ends; wait for that before Preview,
+    // otherwise Preview sees "busy" and silently does nothing
+    async function waitIdle(maxMs = 4000) { const t0 = Date.now(); while (busy && Date.now() - t0 < maxMs) await sleep(100); }
+
     async function fill(side, w = width) {
         if (busy) return; busy = true; setButtons(false); lastFill = null;
         try {
@@ -955,6 +959,7 @@
             await fill(side, w);
             if (!lastFill) return;                                   // fill showed its own error
             const f = lastFill;
+            await waitIdle();
             await preview();                                         // limit + quote checks, opens Firstrade Preview
             const send = findSend();
             if (!send) return;                                       // preview blocked or rejected: its message is shown
@@ -1061,7 +1066,7 @@
         $('#fto-credit').on('change', () => setTimeout(autoScan, 100));
         $('#fto-qty').on('input', function () { const v = parseInt(this.value, 10); if (v >= 1 && v <= qtyMax()) $('#fto-qtysel').val(String(v)); });
         // OK = fill the form, then open Firstrade's Preview (you still click Send Order yourself)
-        const okClick = async (side, w) => { await fill(side, w); if (lastFill) await preview(); };
+        const okClick = async (side, w) => { await fill(side, w); if (lastFill) { await waitIdle(); await preview(); } };
         $('#fto-put').on('click', () => okClick('P'));
         $('#fto-call').on('click', () => okClick('C'));
         $('#fto-put2').on('click', () => okClick('P', WIDTH2));
