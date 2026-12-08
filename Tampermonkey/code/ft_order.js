@@ -47,18 +47,37 @@
     const hasOpt = (sel, v) => $(sel + ' option[value="' + v + '"]').length > 0;
 
     /* ---------- SPX spot ---------- */
+    // SPX quote: last price plus today's change (from the change tag, or last minus previous close).
+    let chgWarned = false;
     function fetchQuote(sym) {
         return new Promise(res => {
-            $.ajax({ type: 'GET', url: '/cgi-bin/getxml', timeout: 3000, cache: false, data: 'page=quo&quoteSymbol=' + encodeURIComponent(sym) + '&force=0',
+            $.ajax({ type: 'GET', url: '/cgi-bin/getxml', timeout: 3000, cache: false, dataType: 'text', data: 'page=quo&quoteSymbol=' + encodeURIComponent(sym) + '&force=0',
                 success: x => {
                     try {
                         const doc = typeof x === 'string' ? new DOMParser().parseFromString(x, 'text/xml') : x;
                         const q = doc.getElementsByTagName('quote')[0];
-                        const last = q && parseFloat((q.getElementsByTagName('last')[0] || {}).textContent.replace(/,/g, ''));
-                        res(last > 1000 && last < 30000 ? last : null);
+                        if (!q) return res(null);
+                        const tags = {};
+                        for (const t of q.getElementsByTagName('*')) tags[t.tagName.toLowerCase()] = (t.textContent || '').replace(/[,%$\s]/g, '');
+                        const num = names => { for (const n of names) { const v = parseFloat(tags[n]); if (!isNaN(v)) return v; } return NaN; };
+                        const last = num(['last']);
+                        if (!(last > 1000 && last < 30000)) return res(null);
+                        let chg = num(['change', 'chg', 'netchange', 'netchg', 'net_change', 'net']);
+                        if (isNaN(chg)) { const pc = num(['prevclose', 'prev_close', 'previousclose', 'previous_close', 'pclose', 'yclose', 'close']);
+                                          if (pc > 1000 && pc !== last) chg = last - pc; }
+                        let pct = num(['changepercent', 'change_percent', 'pctchange', 'pct_change', 'chgpct', 'percentchange', 'percent', 'pct']);
+                        if (isNaN(pct) && !isNaN(chg)) pct = chg / (last - chg) * 100;
+                        if (isNaN(chg) && !chgWarned && (chgWarned = true)) log('SPX quote has no change field — raw:', String(x).slice(0, 800));
+                        res({ last, chg, pct });
                     } catch (e) { res(null); }
                 }, error: () => res(null) });
         });
+    }
+    // fallback for today's change: the S&P 500 in the page header, e.g. "6,850.12 +12.34 (+0.18%)"
+    function headerChange() {
+        const nums = ($('#mkt-ind-qt-sp500').text() || '').replace(/,/g, '').match(/[+-]?\d+(\.\d+)?/g) || [];
+        const signed = nums.slice(1).map(parseFloat);
+        return { chg: signed.length ? signed[0] : NaN, pct: signed.length > 1 ? signed[1] : NaN };
     }
     // option quote: bid/ask for one leg. Symbol like SPXW261204P07240000 (same format Firstrade uses on Order Status)
     function occSym(side, strike) {
@@ -90,12 +109,17 @@
         const syms = ['$SPX', 'SPX', '$SPX.X', '.SPX'];
         if (goodSym) syms.sort((a, b) => (b === goodSym) - (a === goodSym));   // try the one that worked first
         for (const s of syms) {
-            const v = await fetchQuote(s);
-            if (v) { goodSym = s; return { spot: v, src: 'quote ' + s }; }
+            const q = await fetchQuote(s);
+            if (q) {
+                goodSym = s;
+                let { chg, pct } = q;
+                if (isNaN(chg)) ({ chg, pct } = headerChange());
+                return { spot: q.last, chg, pct, src: 'quote ' + s };
+            }
         }
         const hdr = $('#mkt-ind-qt-sp500').contents().first().text().replace(/,/g, '');   // page header S&P 500
         const v = parseFloat(hdr);
-        return v > 1000 ? { spot: v, src: 'page header (may lag)' } : null;
+        return v > 1000 ? { spot: v, ...headerChange(), src: 'page header (may lag)' } : null;
     }
 
     /* ---------- strikes ---------- */
@@ -688,7 +712,11 @@
         const first = !(curSpot > 1000);
         curSpot = s.spot;
         if (first) setTimeout(refreshQuotes, 0);      // bid/ask as soon as the panel has a spot price
-        $('#fto-spot').text(s.spot.toFixed(2)).css('color', '#000');
+        // green when SPX is up today, red when down, black when flat or unknown
+        const up = s.chg > 0, down = s.chg < 0, col = up ? '#2e7d32' : down ? '#c62828' : '#000';
+        $('#fto-spot').text(s.spot.toFixed(2)).css('color', col);
+        $('#fto-chg').text(isNaN(s.chg) ? '' : (up ? '▲ +' : down ? '▼ ' : '') + s.chg.toFixed(2) +
+                           (isNaN(s.pct) ? '' : ' (' + (s.pct > 0 ? '+' : '') + s.pct.toFixed(2) + '%)')).css('color', col);
         $('#fto-src').text(s.src.replace('$', '')); recompute();
     }
     // automatic sell strike: quote every strike from just out of the money to AUTO_RANGE away,
@@ -749,7 +777,7 @@
         if (spotBusy || document.hidden || !onOptionPage()) return;
         spotBusy = true;
         try { const s = await getSpot();
-              if (s) showSpot(s); else { $('#fto-spot').css('color', '#999'); $('#fto-src').text('quote not available (stale)'); } }
+              if (s) showSpot(s); else { $('#fto-spot, #fto-chg').css('color', '#999'); $('#fto-src').text('quote not available (stale)'); } }
         finally { spotBusy = false; }
     }
 
@@ -763,6 +791,7 @@
         <div id="fto-plan" class="fto-plan"><div class="fto-cash">Cash balance: loading…</div></div>
         <div class="fto-sep"></div>
         <div>SPX spot <b id="fto-spot" style="font-size:14px">…</b>
+             <b id="fto-chg" style="font-size:12px;margin-left:4px"></b>
              <span id="fto-src" style="color:#777;font-size:11px">loading…</span></div>
         <div class="fto-sep"></div>
         <div style="white-space:nowrap">Contracts <span class="fto-combo"><input id="fto-qty" value="${DEFAULT_QTY}"><select id="fto-qtysel" title="pick contracts">${

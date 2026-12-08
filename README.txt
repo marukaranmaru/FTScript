@@ -69,6 +69,8 @@ STEP 5 - Check it works
   - FLogin logs in and opens all tabs.
   - Positions and Order Status tabs show the Auto-refresh button (ON).
   - The Options page shows the spread order panel (buttons at bottom-left).
+    SPX spot shows today's change next to it, e.g. "6850.12 ▲ +12.34 (+0.18%)":
+    green when SPX is up today, red when down, black when flat or unknown.
   - Telegram test message arrives.
 
 
