@@ -82,8 +82,9 @@ STEP 5 - Check it works
     Auto (button on each 10w row): scans the 10w spreads from spot outwards and finds
     the first sell strike where the credit is 0 (sell bid - buy ask <= 0), goes 3
     strikes (15 points) farther out (AUTO_PLACE_AWAY), fills that spread at the
-    Credit box price and contracts, and opens Firstrade's Preview. Nothing is sent:
-    you click Send Order yourself. Example: puts 7170/7160 at 0.25/0.25 -> credit 0
+    Credit box price and contracts, runs the Max Contracts and quote checks in
+    Preview, and then SENDS the order by itself (one click = one real order).
+    If a check fails or Firstrade rejects it, nothing is sent and the reason is shown. Example: puts 7170/7160 at 0.25/0.25 -> credit 0
     -> sells 7155 / buys 7145. ⟲ reset puts the row back to automatic.
     Slow Firstrade quotes: after OK fills a leg's strike, the script waits for
     Firstrade's bid/ask for that leg (up to ~18 s, re-asking it), and Preview

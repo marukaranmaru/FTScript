@@ -895,7 +895,7 @@
     }
 
     /* ---------- Auto place (10w): find where the spread's credit hits 0, go AUTO_PLACE_AWAY strikes farther out,
-       fill that spread at the Credit box price and open Firstrade's Preview. You click Send Order yourself. ---------- */
+       fill that spread at the Credit box price, Preview (limit + quote checks) and SEND the order. ---------- */
     async function zeroCreditStrike(side, w) {
         const spot = curSpot;
         if (!(spot > 1000)) throw new Error('no SPX spot yet');
@@ -913,8 +913,10 @@
         }
         return null;
     }
+    let autoBusy = false;
     async function autoPlace(side) {
-        if (busy) return;
+        if (busy || autoBusy) return;                               // one Auto place at a time (no double orders)
+        autoBusy = true; $('.fto-auto').prop('disabled', true).css('opacity', .5);
         const tag = side === 'P' ? 'PUT' : 'CALL', w = WIDTH2;
         try {
             status(`Auto place ${tag}: scanning ${w}w spreads for the strike where the credit is 0…`);
@@ -927,8 +929,23 @@
                    `${AUTO_PLACE_AWAY} strikes out: SELL ${target} / BUY ${side === 'P' ? target - w : target + w}. Filling…`);
             await fill(side, w);
             if (!lastFill) return;                                   // fill showed its own error
-            await preview();                                         // opens Firstrade Preview; you click Send Order
+            const f = lastFill;
+            await preview();                                         // limit + quote checks, opens Firstrade Preview
+            const send = findSend();
+            if (!send) return;                                       // preview blocked or rejected: its message is shown
+            // Auto place SENDS the order (OK stops at Preview)
+            status(`Auto place ${tag}: sending SELL ${f.k.short} / BUY ${f.k.long} x${f.qty} @ ${f.credit} credit…`);
+            log('auto place: sending', f);
+            send.click();
+            const r = await waitFor(() => { const e = spErr(); if (e) return { e };
+                if (spDone() || $('.submittedonly1').is(':visible') || $('#optionorder_submitted_content').is(':visible')) return { ok: 1 }; },
+                15000, 'order confirmation (check Order Status!)');
+            if (r.e) throw new Error('Firstrade rejected order: ' + r.e);
+            status(`✔ Auto place ${tag} SENT: SELL ${ROOT} ${f.k.short}${side} / BUY ${f.k.long}${side} x${f.qty} @ ${f.credit} credit. Check Order Status.`, 'ok');
+            log('auto place: sent', f);
+            loadPositions(true);
         } catch (e) { status('✖ Auto place: ' + e.message, 'err'); log('auto place error', e); }
+        finally { autoBusy = false; $('.fto-auto').prop('disabled', false).css('opacity', 1); }
     }
 
     function recompute() {
@@ -991,7 +1008,7 @@
             <div id="fto-pq" class="fto-q fto-main"></div>
             <div class="fto-rowsep fto-main"></div>
             <div class="fto-row"><b class="fto-w" style="color:#c62828">${WIDTH2}w</b> <span id="fto-pk2">sell <select id="fto-psel2" class="fto-sel"></select> / buy <b id="fto-pl2" style="color:#c62828"></b> <span id="fto-pa2" style="color:#777;font-size:11px"></span></span>
-                 <button id="fto-put2" class="fto-ok" style="background:#c62828">OK</button><button class="fto-loop" data-side="P" data-w="2" title="Loop: Preview → you Send → if filled, next order; if pending, stop">↻</button><button class="fto-auto" data-side="P" title="Auto place: find the strike where the put spread credit is 0, go ${AUTO_PLACE_AWAY} strikes farther out, fill and open Preview (you click Send Order)" style="margin-left:4px;padding:4px 6px;border-radius:4px;border:1px solid #c62828;background:#fff;color:#c62828;font:700 11px sans-serif;cursor:pointer">Auto</button></div>
+                 <button id="fto-put2" class="fto-ok" style="background:#c62828">OK</button><button class="fto-loop" data-side="P" data-w="2" title="Loop: Preview → you Send → if filled, next order; if pending, stop">↻</button><button class="fto-auto" data-side="P" title="Auto place: find the strike where the put spread credit is 0, go ${AUTO_PLACE_AWAY} strikes farther out, fill, Preview and SEND the order (one click)" style="margin-left:4px;padding:4px 6px;border-radius:4px;border:1px solid #c62828;background:#fff;color:#c62828;font:700 11px sans-serif;cursor:pointer">Auto</button></div>
             <div id="fto-pq2" class="fto-q"></div>
           </div>
         </div>
@@ -1006,7 +1023,7 @@
             <div id="fto-cq" class="fto-q fto-main"></div>
             <div class="fto-rowsep fto-main"></div>
             <div class="fto-row"><b class="fto-w" style="color:#2e7d32">${WIDTH2}w</b> <span id="fto-ck2">sell <select id="fto-csel2" class="fto-sel"></select> / buy <b id="fto-cl2" style="color:#2e7d32"></b> <span id="fto-ca2" style="color:#777;font-size:11px"></span></span>
-                 <button id="fto-call2" class="fto-ok" style="background:#2e7d32">OK</button><button class="fto-loop" data-side="C" data-w="2" title="Loop: Preview → you Send → if filled, next order; if pending, stop">↻</button><button class="fto-auto" data-side="C" title="Auto place: find the strike where the call spread credit is 0, go ${AUTO_PLACE_AWAY} strikes farther out, fill and open Preview (you click Send Order)" style="margin-left:4px;padding:4px 6px;border-radius:4px;border:1px solid #2e7d32;background:#fff;color:#2e7d32;font:700 11px sans-serif;cursor:pointer">Auto</button></div>
+                 <button id="fto-call2" class="fto-ok" style="background:#2e7d32">OK</button><button class="fto-loop" data-side="C" data-w="2" title="Loop: Preview → you Send → if filled, next order; if pending, stop">↻</button><button class="fto-auto" data-side="C" title="Auto place: find the strike where the call spread credit is 0, go ${AUTO_PLACE_AWAY} strikes farther out, fill, Preview and SEND the order (one click)" style="margin-left:4px;padding:4px 6px;border-radius:4px;border:1px solid #2e7d32;background:#fff;color:#2e7d32;font:700 11px sans-serif;cursor:pointer">Auto</button></div>
             <div id="fto-cq2" class="fto-q"></div>
           </div>
         </div>
