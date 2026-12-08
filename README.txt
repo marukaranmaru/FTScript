@@ -82,6 +82,9 @@ STEP 5 - Check it works
     re-checks both legs first. If Firstrade still says "Quote information for
     leg ... is incomplete or missing", Preview reloads both legs' quotes and
     tries again, up to 3 times, then shows the error.
+    OK after Firstrade's own Preview (the page with Edit / Send Order) or after an
+    order was sent: the script goes back to a fresh order form, picks Spread and
+    fills it, so you don't have to pick the strategy again yourself.
     The panel prints this calculation under the cash line.
   - Telegram test message arrives.
 

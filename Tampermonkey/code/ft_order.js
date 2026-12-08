@@ -201,6 +201,31 @@
         return missing;
     }
 
+    // Make sure the Spread order form is on screen and editable. After Firstrade's own Preview
+    // (order details with Edit / Send Order) or after a sent order, the form is gone: reload the
+    // order page, pick Spread again, and wait for the form.
+    async function ensureSpreadForm() {
+        const ready = () => $('#optionsB_1').is(':visible') && $('#option_strike2').is(':visible') && $('#option_strike3').is(':visible');
+        if ($('#opt_choice').val() === 'SP' && ready()) return;
+        const leftForm = () => $('#sp_preview').is(':visible') || $('#sp_confirmed').is(':visible') || $('.previewonly1').is(':visible') ||
+                               $('.submittedonly1').is(':visible') || $('#optionorder_preview_content').is(':visible') ||
+                               $('#optionorder_submitted_content').is(':visible') || !$('#opt_choice').is(':visible');
+        if (leftForm() && window.headerChange) {
+            status('Back to a fresh order form…');
+            log('order form not editable (preview/confirmation step) — reloading the order page');
+            headerChange('/cgi-bin/option_order');
+            await sleep(800);
+            await waitFor(() => $('#opt_choice').is(':visible') && !$('#sp_preview').is(':visible') && !$('.previewonly1').is(':visible'), 10000, 'a fresh order form');
+            await sleep(500);
+        }
+        if ($('#opt_choice').val() === 'SP' && !ready()) {      // Spread already picked but no form: pick another strategy, then Spread
+            const other = $('#opt_choice option').filter((i, o) => o.value && o.value !== 'SP').first().val();
+            if (other) { setVal('#opt_choice', other); await sleep(400); }
+        }
+        if ($('#opt_choice').val() !== 'SP') setVal('#opt_choice', 'SP');
+        await waitFor(ready, 6000, 'Spread form');
+    }
+
     async function fill(side, w = width) {
         if (busy) return; busy = true; setButtons(false); lastFill = null;
         try {
@@ -221,9 +246,8 @@
             status(`Filling ${tag} spread: SELL ${k.short} / BUY ${k.long}, exp ${exp}, x${qty} @ ${credit} credit…`);
             log('start', { side, spot, ...k, exp, qty, credit });
 
-            // 1) strategy = Spread
-            if ($('#opt_choice').val() !== 'SP') setVal('#opt_choice', 'SP');
-            await waitFor(() => $('#optionsB_1').is(':visible'), 5000, 'Spread form');
+            // 1) strategy = Spread, with an editable spread form (also after Firstrade's own Preview step)
+            await ensureSpreadForm();
             if (window.OPT && OPT.reset_order) { OPT.reset_order('sp'); await sleep(400); }
 
             // 2) transactions: leg1 (2) = Buy Open = long, leg2 (3) = Sell Open = short
