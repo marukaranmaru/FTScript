@@ -4,6 +4,8 @@
     const DISTANCE = 50;        // short strike distance from SPX spot
     const WIDTH = 20;           // main spread width (long = short -/+ 20), changed with wide ▲▼
     const WIDTH2 = 10;          // second, narrower spread shown under each side
+    const SHOW_MAIN = false;    // false = 10w only: the 20w PUT/CALL rows are hidden and Max Contracts is sized on 10w.
+                                // Set to true to bring the 20w rows back.
     const STEP = 5;             // strike increment used for rounding
     const DEFAULT_QTY = 1;
     const DEFAULT_CREDIT = '0.05';
@@ -576,7 +578,8 @@
     }
 
     /* ---------- live bid/ask under each spread row ---------- */
-    const QROWS = () => [['P', width, '#fto-pq'], ['P', WIDTH2, '#fto-pq2'], ['C', width, '#fto-cq'], ['C', WIDTH2, '#fto-cq2']];
+    const QROWS = () => [['P', width, '#fto-pq'], ['P', WIDTH2, '#fto-pq2'], ['C', width, '#fto-cq'], ['C', WIDTH2, '#fto-cq2']]
+        .filter(([, w, sel]) => SHOW_MAIN || sel.endsWith('2'));
     async function refreshQuotes() {
         if (quoteBusy || document.hidden || !onOptionPage() || !(curSpot > 1000)) return;
         quoteBusy = true;
@@ -646,7 +649,7 @@
     }
     const num = v => Number.isInteger(v) ? String(v) : (Math.round(v * 10) / 10).toFixed(1);
     function limits() {
-        const W = Math.max(width, WIDTH2);
+        const W = SHOW_MAIN ? Math.max(width, WIDTH2) : WIDTH2;
         const per = W * 100;                                  // margin per W-wide spread
         let n = Math.max(0, Math.floor(cash / per));
         while (n > 0 && n * per + Math.max(per, STOP_PER * n) > cash + 1e-9) n--;
@@ -708,7 +711,7 @@
             `<div class="fto-cash" style="font-size:11px;color:#555;border-top:1px dashed #e0d9a8">` +
             `Reserve = max(${money(W * 100)} other side, ${baseAllowed} × $${STOP_PER} stops = ${money(STOP_PER * baseAllowed)}) = <b>${money(reserve)}</b><br>` +
             `Max ${W}w = (${money(cash)} − ${money(reserve)}) ÷ ${money(W * 100)} = ${((cash - reserve) / (W * 100)).toFixed(2)} → <b>${baseAllowed}</b></div>` +
-            block(width, 'fto-b1') + (WIDTH2 !== width ? block(WIDTH2, 'fto-b2') : ''));
+            (SHOW_MAIN ? block(width, 'fto-b1') + (WIDTH2 !== width ? block(WIDTH2, 'fto-b2') : '') : block(WIDTH2, 'fto-b2')));
     }
 
     /* ---------- panel ---------- */
@@ -738,10 +741,11 @@
         try {
             const spot = curSpot, target = parseFloat($('#fto-credit').val()) || 0.05;
             for (const sd of ['P', 'C']) {
-                const rows = [[sd, width], [sd + '2', WIDTH2]].filter(([key]) => fixedK[key] === null);   // rows you didn't pick by hand
+                const rows = [[sd, width], [sd + '2', WIDTH2]].filter(([key]) => fixedK[key] === null)   // rows you didn't pick by hand
+                    .filter(([key]) => SHOW_MAIN || key.endsWith('2'));
                 if (!rows.length) continue;
                 const near = sd === 'P' ? Math.ceil(spot / STEP) * STEP - STEP : Math.floor(spot / STEP) * STEP + STEP;
-                const n = AUTO_RANGE / STEP, maxW = Math.max(width, WIDTH2), ks = [];
+                const n = AUTO_RANGE / STEP, maxW = SHOW_MAIN ? Math.max(width, WIDTH2) : WIDTH2, ks = [];
                 for (let i = 0; i <= n + maxW / STEP; i++) ks.push(sd === 'P' ? near - i * STEP : near + i * STEP);
                 const q = {};
                 for (let i = 0; i < ks.length; i += 8)                  // 8 quotes at a time
@@ -780,6 +784,11 @@
             $(`#fto-${x}l2`).text(k2.long);
             $(`#fto-${x}a2`).html(itm(sd, k2.short, spot) ? '<b style="color:#b71c1c">ITM!</b>' : `${Math.round(Math.abs(k2.short - spot))}`)
                 .attr('title', `${Math.round(Math.abs(k2.short - spot))} points from spot`);
+            if (!SHOW_MAIN) {   // 10w only: the side heading shows the 10w distance
+                const mode = fixedK[sd + '2'] !== null ? '' : autoK[sd + '2'] != null ? ' · auto' : '';
+                $(`#fto-${x}a`).html((itm(sd, k2.short, spot) ? '<b style="color:#b71c1c">ITM!</b>' : `${Math.round(Math.abs(k2.short - spot))} away`) + mode);
+                $(`#fto-${x}a2`).hide();
+            }
         }
         $('.fto-wlbl').text(width);
     }
@@ -812,11 +821,11 @@
           <div class="fto-tall"><button class="fto-arr" data-side="P" data-d="-${STEP}" title="strikes -${STEP}">▲</button><button class="fto-arr" data-side="P" data-d="${STEP}" title="strikes +${STEP}">▼</button></div>
           <div class="fto-rows">
             <div class="fto-away" title="click to open PUT" style="color:#c62828">PUT · <span id="fto-pa"></span><button class="fto-reset" data-side="P" title="Reset both PUT strikes to automatic">⟲ reset</button></div>
-            <div class="fto-row"><b class="fto-w" style="color:#c62828"><span class="fto-wlbl">${WIDTH}</span>w</b>
+            <div class="fto-row fto-main"><b class="fto-w" style="color:#c62828"><span class="fto-wlbl">${WIDTH}</span>w</b>
                  <span id="fto-pk">sell <select id="fto-psel" class="fto-sel"></select> / buy <b id="fto-pl" style="color:#c62828"></b></span>
                  <button id="fto-put" class="fto-ok" style="background:#c62828">OK</button><button class="fto-loop" data-side="P" data-w="main" title="Loop: Preview → you Send → if filled, next order; if pending, stop">↻</button></div>
-            <div id="fto-pq" class="fto-q"></div>
-            <div class="fto-rowsep"></div>
+            <div id="fto-pq" class="fto-q fto-main"></div>
+            <div class="fto-rowsep fto-main"></div>
             <div class="fto-row"><b class="fto-w" style="color:#c62828">${WIDTH2}w</b> <span id="fto-pk2">sell <select id="fto-psel2" class="fto-sel"></select> / buy <b id="fto-pl2" style="color:#c62828"></b> <span id="fto-pa2" style="color:#777;font-size:11px"></span></span>
                  <button id="fto-put2" class="fto-ok" style="background:#c62828">OK</button><button class="fto-loop" data-side="P" data-w="2" title="Loop: Preview → you Send → if filled, next order; if pending, stop">↻</button></div>
             <div id="fto-pq2" class="fto-q"></div>
@@ -827,11 +836,11 @@
           <div class="fto-tall"><button class="fto-arr" data-side="C" data-d="-${STEP}" title="strikes -${STEP}">▲</button><button class="fto-arr" data-side="C" data-d="${STEP}" title="strikes +${STEP}">▼</button></div>
           <div class="fto-rows">
             <div class="fto-away" title="click to open CALL" style="color:#2e7d32">CALL · <span id="fto-ca"></span><button class="fto-reset" data-side="C" title="Reset both CALL strikes to automatic">⟲ reset</button></div>
-            <div class="fto-row"><b class="fto-w" style="color:#2e7d32"><span class="fto-wlbl">${WIDTH}</span>w</b>
+            <div class="fto-row fto-main"><b class="fto-w" style="color:#2e7d32"><span class="fto-wlbl">${WIDTH}</span>w</b>
                  <span id="fto-ck">sell <select id="fto-csel" class="fto-sel"></select> / buy <b id="fto-cl" style="color:#2e7d32"></b></span>
                  <button id="fto-call" class="fto-ok" style="background:#2e7d32">OK</button><button class="fto-loop" data-side="C" data-w="main" title="Loop: Preview → you Send → if filled, next order; if pending, stop">↻</button></div>
-            <div id="fto-cq" class="fto-q"></div>
-            <div class="fto-rowsep"></div>
+            <div id="fto-cq" class="fto-q fto-main"></div>
+            <div class="fto-rowsep fto-main"></div>
             <div class="fto-row"><b class="fto-w" style="color:#2e7d32">${WIDTH2}w</b> <span id="fto-ck2">sell <select id="fto-csel2" class="fto-sel"></select> / buy <b id="fto-cl2" style="color:#2e7d32"></b> <span id="fto-ca2" style="color:#777;font-size:11px"></span></span>
                  <button id="fto-call2" class="fto-ok" style="background:#2e7d32">OK</button><button class="fto-loop" data-side="C" data-w="2" title="Loop: Preview → you Send → if filled, next order; if pending, stop">↻</button></div>
             <div id="fto-cq2" class="fto-q"></div>
@@ -842,6 +851,7 @@
         <div class="fto-sep"></div>
         <div id="fto-status" style="font-size:12px;min-height:16px"></div>
       </div>`).appendTo('body');
+        if (!SHOW_MAIN) panel.find('.fto-main').hide();   // 10w only for now
         $('#fto-qtysel').on('change', function () { $('#fto-qty').val(this.value); });
         $('#fto-credit').on('change', () => setTimeout(autoScan, 100));
         $('#fto-qty').on('input', function () { const v = parseInt(this.value, 10); if (v >= 1 && v <= qtyMax()) $('#fto-qtysel').val(String(v)); });

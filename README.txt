@@ -71,9 +71,12 @@ STEP 5 - Check it works
   - The Options page shows the spread order panel (buttons at bottom-left).
     SPX spot shows today's change next to it, e.g. "6850.12 ▲ +12.34 (+0.18%)":
     green when SPX is up today, red when down, black when flat or unknown.
-    Max Contracts (20w) = (start-of-day cash - reserve) / $2,000, where reserve is
-    the larger of $2,000 (one spread, so the other side can still be opened) or
-    $120 x the spreads you can open (stop loss at $1.20). $14,000 -> 6.
+    For now the panel is 10-wide only: the 20w PUT/CALL rows are hidden
+    (SHOW_MAIN = false at the top of ft_order.js; set it to true to bring them back).
+    Max Contracts (10w) = (start-of-day cash - reserve) / $1,000, where reserve is
+    the larger of $1,000 (one spread, so the other side can still be opened) or
+    $120 x the spreads you can open (stop loss at $1.20). $14,000 -> 12.
+    (With 20w shown it is sized on 20w the same way: $2,000 margin, $14,000 -> 6.)
     The panel prints this calculation under the cash line.
   - Telegram test message arrives.
 
