@@ -703,7 +703,12 @@
         };
         const c2 = v => '$' + Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
         setTimeout(syncQtyList, 0);
-        el.html(`<div class="fto-cash"><b class="fto-cv">Cash ==&gt;</b> <b>${c2(cash)}</b> <span style="color:${cashChg >= 0 ? '#1b5e20' : '#b71c1c'}">${cashChg >= 0 ? '+' : '−'}${c2(cashChg)}</span> = <span style="color:#000">${c2(cashNow)}</span>${ref}</div>` + block(width, 'fto-b1') + (WIDTH2 !== width ? block(WIDTH2, 'fto-b2') : ''));
+        el.html(`<div class="fto-cash"><b class="fto-cv">Cash ==&gt;</b> <b>${c2(cash)}</b> <span style="color:${cashChg >= 0 ? '#1b5e20' : '#b71c1c'}">${cashChg >= 0 ? '+' : '−'}${c2(cashChg)}</span> = <span style="color:#000">${c2(cashNow)}</span>${ref}</div>` +
+            // the Max Contracts calculation, spelled out for review
+            `<div class="fto-cash" style="font-size:11px;color:#555;border-top:1px dashed #e0d9a8">` +
+            `Reserve = max(${money(W * 100)} other side, ${baseAllowed} × $${STOP_PER} stops = ${money(STOP_PER * baseAllowed)}) = <b>${money(reserve)}</b><br>` +
+            `Max ${W}w = (${money(cash)} − ${money(reserve)}) ÷ ${money(W * 100)} = ${((cash - reserve) / (W * 100)).toFixed(2)} → <b>${baseAllowed}</b></div>` +
+            block(width, 'fto-b1') + (WIDTH2 !== width ? block(WIDTH2, 'fto-b2') : ''));
     }
 
     /* ---------- panel ---------- */

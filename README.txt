@@ -74,6 +74,7 @@ STEP 5 - Check it works
     Max Contracts (20w) = (start-of-day cash - reserve) / $2,000, where reserve is
     the larger of $2,000 (one spread, so the other side can still be opened) or
     $120 x the spreads you can open (stop loss at $1.20). $14,000 -> 6.
+    The panel prints this calculation under the cash line.
   - Telegram test message arrives.
 
 
