@@ -77,6 +77,11 @@ STEP 5 - Check it works
     the larger of $1,000 (one spread, so the other side can still be opened) or
     $120 x the spreads you can open (stop loss at $1.20). $14,000 -> 12.
     (With 20w shown it is sized on 20w the same way: $2,000 margin, $14,000 -> 6.)
+    Slow Firstrade quotes: after OK fills a leg's strike, the script waits for
+    Firstrade's bid/ask for that leg (up to ~18 s, re-asking it), and Preview
+    re-checks both legs first. If Firstrade still says "Quote information for
+    leg ... is incomplete or missing", Preview reloads both legs' quotes and
+    tries again, up to 3 times, then shows the error.
     The panel prints this calculation under the cash line.
   - Telegram test message arrives.
 

@@ -78,7 +78,7 @@
         });
     }
     // fallback for today's change: the S&P 500 in the page header, e.g. "6,850.12 +12.34 (+0.18%)"
-    function headerChange() {
+    function spxHeaderChange() {
         const nums = ($('#mkt-ind-qt-sp500').text() || '').replace(/,/g, '').match(/[+-]?\d+(\.\d+)?/g) || [];
         const signed = nums.slice(1).map(parseFloat);
         return { chg: signed.length ? signed[0] : NaN, pct: signed.length > 1 ? signed[1] : NaN };
@@ -117,13 +117,13 @@
             if (q) {
                 goodSym = s;
                 let { chg, pct } = q;
-                if (isNaN(chg)) ({ chg, pct } = headerChange());
+                if (isNaN(chg)) ({ chg, pct } = spxHeaderChange());
                 return { spot: q.last, chg, pct, src: 'quote ' + s };
             }
         }
         const hdr = $('#mkt-ind-qt-sp500').contents().first().text().replace(/,/g, '');   // page header S&P 500
         const v = parseFloat(hdr);
-        return v > 1000 ? { spot: v, ...headerChange(), src: 'page header (may lag)' } : null;
+        return v > 1000 ? { spot: v, ...spxHeaderChange(), src: 'page header (may lag)' } : null;
     }
 
     /* ---------- strikes ---------- */
@@ -164,6 +164,42 @@
     /* ---------- form helpers (page context, uses Firstrade's own jQuery handlers) ---------- */
     const setVal = (sel, v, evs = ['change']) => { const e = $(sel); e.val(v); evs.forEach(x => e.trigger(x)); };
     const pick = sel => $(sel).prop('checked', true).trigger('click').trigger('change');
+
+    /* ---------- Firstrade form quotes (bid/ask shown on the order form for each leg) ---------- */
+    const QUOTE_TRIES = [3000, 4000, 5000, 6000];   // ms to wait on each try (about 18 s in all); Firstrade can be slow
+    const legQuoted = (strike, side) => ($('#maincontent').text() || '').replace(/\s+/g, ' ').toUpperCase()
+        .includes(strike.toFixed(2) + ' ' + (side === 'P' ? 'PUT' : 'CALL'));
+    // re-ask Firstrade for one leg's quote: fire change again; from the 3rd try, switch the strike away and back
+    async function kickQuote(sel, val) {
+        const alt = $(sel + ' option').filter((i, o) => o.value && o.value !== val).first().val();
+        if (alt) { setVal(sel, alt); await sleep(400); }
+        setVal(sel, val);
+    }
+    // set one leg's strike and wait until Firstrade shows its quote; true when the quote is there
+    async function setStrike(sel, val, strike, side, alreadySet = false) {
+        if (!alreadySet) setVal(sel, val);
+        for (let i = 0; i < QUOTE_TRIES.length; i++) {
+            try { await waitFor(() => legQuoted(strike, side), QUOTE_TRIES[i], 'quote ' + strike); return true; }
+            catch (e) {
+                if (i === QUOTE_TRIES.length - 1) break;
+                log('no Firstrade quote yet for', strike, '— try', i + 2);
+                status(`Waiting for Firstrade to load the ${strike} quote… (try ${i + 2} of ${QUOTE_TRIES.length})`, 'warn');
+                if (i < 1) $(sel).trigger('change'); else await kickQuote(sel, val);
+            }
+        }
+        return false;
+    }
+    // before Preview: make sure both legs on the form have their quote; reload any that are missing
+    async function ensureFormQuotes(side) {
+        const legs = [['#option_strike2', $('#option_strike2').val()], ['#option_strike3', $('#option_strike3').val()]];
+        const missing = [];
+        for (const [sel, val] of legs) {
+            const strike = parseFloat(val);
+            if (!(strike > 0) || legQuoted(strike, side)) continue;
+            if (!(await setStrike(sel, val, strike, side, true))) missing.push(strike);
+        }
+        return missing;
+    }
 
     async function fill(side, w = width) {
         if (busy) return; busy = true; setButtons(false); lastFill = null;
@@ -215,26 +251,11 @@
             try { await waitFor(() => hasOpt('#option_strike2', sL) && hasOpt('#option_strike3', sS), 3000, 'strikes'); }
             catch (e) { if (window.getStrike) { getStrike('2'); getStrike('3'); }
                 await waitFor(() => hasOpt('#option_strike2', sL) && hasOpt('#option_strike3', sS), 6000, 'strikes ' + sL + '/' + sS); }
-            // one leg at a time: Firstrade loads each leg's quote after its strike changes,
-            // and setting both at once can leave one leg without a quote
-            const cp = side === 'P' ? 'PUT' : 'CALL';
-            const legQuoted = strike => ($('#maincontent').text() || '').replace(/\s+/g, ' ').toUpperCase()
-                .includes(strike.toFixed(2) + ' ' + cp);
-            async function setStrike(sel, val, strike) {
-                setVal(sel, val);
-                try { await waitFor(() => legQuoted(strike), 3000, 'quote ' + strike); return true; }
-                catch (e) {                                   // retry once: re-fire the change
-                    log('no quote yet for', strike, '— retrying');
-                    $(sel).trigger('change');
-                    try { await waitFor(() => legQuoted(strike), 4000, 'quote ' + strike); return true; }
-                    catch (e2) { return false; }
-                }
-            }
-            const q2 = await setStrike('#option_strike2', sL, k.long);
+            const q2 = await setStrike('#option_strike2', sL, k.long, side);
             await sleep(250);
-            const q3 = await setStrike('#option_strike3', sS, k.short);
+            const q3 = await setStrike('#option_strike3', sS, k.short, side);
             await sleep(300);
-            const quoteWarn = (!q2 || !q3) ? `\n⚠ Firstrade quote missing for ${!q2 ? k.long : ''}${!q2 && !q3 ? ' and ' : ''}${!q3 ? k.short : ''} — click ⟳ on the form before Preview.` : '';
+            const quoteWarn = (!q2 || !q3) ? `\n⚠ Firstrade quote missing for ${!q2 ? k.long : ''}${!q2 && !q3 ? ' and ' : ''}${!q3 ? k.short : ''} — Preview will try to load it again.` : '';
 
             // 7) credit + net price
             pick('#limittype_C3');
@@ -440,14 +461,34 @@
         await waitFor(() => $('#opt_choice').length && !busyForm(), 10000, 'a fresh order form');
         await sleep(500);
     }
+    const findSend = () => [...document.querySelectorAll('#optionsB_1 a, #optionsB_1 button, #optionsB_1 input[type=button], #optionsB_1 input[type=submit], #optionorder_preview_content a, #optionorder_preview_content button')]
+        .find(e => $(e).is(':visible') && /send\s*order|place\s*order|submit\s*order/i.test(e.textContent || e.value || ''));
+    // open Firstrade's spread preview. If Firstrade says a leg's quote is missing/incomplete,
+    // reload both legs' quotes and try again (up to PREVIEW_TRIES times in all).
+    const PREVIEW_TRIES = 3;
+    async function openPreview(side) {
+        for (let t = 1; ; t++) {
+            $('#sp_info').text('').hide();
+            $('#optionorderpageerror').text('');
+            if (window.OPT && OPT.opt_preview) OPT.opt_preview('sp'); else $('#optionsB_1 a.preview').first().click();
+            const p = await waitFor(() => { const e = spErr(); if (e) return { e }; if (findSend()) return { ok: 1 }; }, 12000, 'spread preview');
+            if (!p.e) return;
+            if (!/quote/i.test(p.e) || t >= PREVIEW_TRIES) throw new Error('Firstrade rejected preview: ' + p.e);
+            log('preview: quote missing, reloading quotes', p.e);
+            status(`Firstrade: "${p.e}" — reloading the leg quotes and trying Preview again (${t + 1} of ${PREVIEW_TRIES})…`, 'warn');
+            for (const sel of ['#option_strike2', '#option_strike3']) {
+                const val = $(sel).val(), strike = parseFloat(val);
+                if (!(strike > 0)) continue;
+                await kickQuote(sel, val);
+                await setStrike(sel, val, strike, side, true);
+                await sleep(300);
+            }
+            await sleep(500);
+        }
+    }
     async function previewAndWaitForSend() {       // open Preview, then wait for YOU to click Send Order
-        $('#sp_info').text('').hide();
-        $('#optionorderpageerror').text('');
-        if (window.OPT && OPT.opt_preview) OPT.opt_preview('sp'); else $('#optionsB_1 a.preview').first().click();
-        const findSend = () => [...document.querySelectorAll('#optionsB_1 a, #optionsB_1 button, #optionsB_1 input[type=button], #optionsB_1 input[type=submit], #optionorder_preview_content a, #optionorder_preview_content button')]
-            .find(e => $(e).is(':visible') && /send\s*order|place\s*order|submit\s*order/i.test(e.textContent || e.value || ''));
-        const p = await waitFor(() => { const e = spErr(); if (e) return { e }; if (findSend()) return { ok: 1 }; }, 12000, 'spread preview');
-        if (p.e) throw new Error('Firstrade rejected preview: ' + p.e);
+        const side = $('#option_callputtype3_put').prop('checked') ? 'P' : 'C';
+        await openPreview(side);
         const t0 = Date.now();
         while (Date.now() - t0 < LOOP_SEND_WAIT_S * 1000) {
             if (loop && loop.stop) return 'stopped';
@@ -568,8 +609,14 @@
             if (!(w > 0) || !(qty > 0)) return status('✖ Preview blocked: could not read strikes / contracts from the form', 'err');
             const why = limitCheck(side, w, qty);
             if (why) { status('✖ Preview blocked: ' + why, 'err'); log('preview blocked', why); return; }
-            if (window.OPT && OPT.opt_preview) OPT.opt_preview('sp');
-            else $('#optionsB_1 a.preview').first().click();
+            // Firstrade sometimes hasn't loaded a leg's bid/ask yet: reload it before previewing
+            status('Checking Firstrade quotes on the form…');
+            const missing = await ensureFormQuotes(side);
+            if (missing.length) {
+                status(`✖ Preview held: Firstrade still has no quote for ${missing.join(' and ')}. Click Preview again to retry, or click ⟳ on the form.`, 'err');
+                log('preview held, no quote for', missing); return;
+            }
+            await openPreview(side);
             if (diff) status(`⚠ Form was changed since fill (${diff}). Preview opened — check it carefully.`, 'warn');
             else status(`✔ Preview: SELL ${ROOT} ${f.k.short}${f.side} / BUY ${f.k.long}${f.side} x${f.qty} @ ${f.credit} cr. Within limit. Review, then click Send Order yourself.`, 'ok');
             log('preview requested', f);
