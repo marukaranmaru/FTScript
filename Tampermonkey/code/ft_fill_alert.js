@@ -1,4 +1,5 @@
 (function () {
+    if (window.top !== window) return;   // not inside the hidden order frame (FT Spread Order's background fill)
     /* ================= SETTINGS ================= */
     const CHECK_MS = 5000;          // how often to refresh Order Status and look for new fills
     const ACTIVE_FROM = 925;        // only poll between 9:25 and 16:30 ET, Mon-Fri
@@ -122,7 +123,7 @@
         const pos = rows.map(tr => {
             const c = cls => txt(tr.querySelector('td.' + cls));
             const symCell = tr.querySelector('td.streaming52 a') || tr.querySelector('td');
-            return { sym: shortSym(txt(symCell)), qty: c('streaming43'), cost: c('streaming44'), last: c('streaming1'),
+            return { sym: shortSym(txt(symCell)), raw: txt(symCell), qty: c('streaming43'), cost: c('streaming44'), last: c('streaming1'),
                 bid: c('streaming28'), ask: c('streaming30'), mv: c('streaming46'), pl: c('streaming49') };
         });
         const totals = [...doc.querySelectorAll('tr.header_total th')].filter(th => th.querySelector('.og')).map(th => ({
@@ -307,6 +308,22 @@
                 font: '12px Consolas, Menlo, monospace', color: '#222', boxShadow: '0 2px 10px rgba(0,0,0,.3)',
                 whiteSpace: 'pre', maxHeight: '45vh', overflowY: 'auto' });
             document.body.appendChild(posBox);
+            // the box is redrawn every second, so listen on the box itself
+            posBox.addEventListener('click', e => {
+                const b = e.target.closest('.ft-legf'); if (!b) return;
+                // handed to FT Spread Order, which fills the order page in a hidden frame:
+                // this page stays on Positions; the result shows under the box
+                localStorage.setItem('ftoFillLeg', JSON.stringify({ raw: b.dataset.sym, qty: Number(b.dataset.qty), ts: Date.now() }));
+                localStorage.setItem('ftoLegResult', JSON.stringify({ kind: 'info', msg: 'Filling the order in the background…', ts: Date.now() }));
+                let fr = document.getElementById('ft-bgorder');
+                if (fr) fr.remove();                                  // fresh frame for every request
+                fr = document.createElement('iframe');
+                fr.id = 'ft-bgorder';
+                fr.src = '/cgi-bin/main#/cgi-bin/option_order';
+                Object.assign(fr.style, { position: 'fixed', width: '1200px', height: '900px', left: '-3000px', top: '0', border: '0', visibility: 'hidden' });
+                document.body.appendChild(fr);
+                renderPosBox();
+            });
         }
         posBox.style.display = 'block';
         const { pos, totals } = parsePositions(document);
@@ -319,10 +336,26 @@
             html += `<span style="color:#777">${pad('Symbol', 12)}${pad('Qty', 5)}${pad('Cost', 6)}${pad('Bid', 6)}${pad('Ask', 6)}P/L</span>\n`;
             for (const p of pos)
                 html += `${pad(p.sym, 12)}<b style="color:${Number(p.qty) < 0 ? '#b71c1c' : '#1b5e20'}">${pad(p.qty, 5)}</b>` +
-                        `${pad(p.cost, 6)}${pad(p.bid, 6)}${pad(p.ask, 6)}<b style="color:${plCol(p.pl)}">${esc(p.pl)}</b>\n`;
+                        `${pad(p.cost, 6)}${pad(p.bid, 6)}${pad(p.ask, 6)}<b style="color:${plCol(p.pl)}">${esc(p.pl)}</b>` +
+                        // F on a sold (negative) option leg: open the order page with its Buy Close stop filled in
+                        (Number(p.qty) < 0 && /^\S+\s+\d\d\/\d\d\/\d{4}\s+[\d.]+\s+(Call|Put)/i.test(p.raw || '')
+                            ? ` <button class="ft-legf" data-sym="${esc(p.raw)}" data-qty="${-Number(p.qty)}" title="F: open the order page and fill a Buy Close stop for this leg (not sent)" ` +
+                              `style="font:700 11px sans-serif;padding:0 6px;line-height:16px;border:1px solid #b71c1c;border-radius:3px;background:#fff;color:#b71c1c;cursor:pointer">F</button>`
+                            : '') + '\n';
             for (const t of totals)
                 html += `\n<b>${esc(t.name)}</b>  P/L <b style="color:${plCol(t.pl)}">${esc(t.pl)}</b> · day ${esc(t.day)} · MV ${esc(t.mv)}`;
         }
+        // last background order result (F on a sold leg)
+        try {
+            const r = JSON.parse(localStorage.getItem('ftoLegResult') || 'null');
+            // close the hidden order frame a minute after it finished (it keeps loading quotes while open)
+            const fr = document.getElementById('ft-bgorder');
+            if (fr && r && /ok|err/.test(r.kind) && Date.now() - r.ts > 60000) fr.remove();
+            if (r && Date.now() - r.ts < 10 * 60 * 1000) {
+                const col = { ok: '#1b5e20', err: '#b71c1c', warn: '#e65100' }[r.kind] || '#1565c0';
+                html += `\n<div style="white-space:pre-line;border-top:1px solid #cfd8dc;margin-top:6px;padding-top:5px;font:600 12px sans-serif;color:${col}">${esc(r.msg)}</div>`;
+            }
+        } catch (e) {}
         posBox.innerHTML = html;
     }
     window.addEventListener('hashchange', renderPosBox);

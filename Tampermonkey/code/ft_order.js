@@ -438,13 +438,13 @@
         return out;
     }
     async function fillStop(leg) {
-        const cp = leg.sd === 'P' ? 'put' : 'call', exp = todayET(), sv = strikeVal(leg.K);
+        const cp = leg.sd === 'P' ? 'put' : 'call', exp = leg.exp || todayET(), sv = strikeVal(leg.K), root = leg.root || ROOT;
         if ($('#opt_choice').val() !== 'SO') setVal('#opt_choice', 'SO');
         await waitFor(() => $('#optionsB_0').is(':visible'), 5000, 'Single Order form');
         await formSettled(4000, SINGLE_SELS);
         setVal('#option_transactionType1', 'BC');
         setVal('#option_contracts1', String(leg.qty), ['keyup', 'change']);
-        setVal('#option_underlyingsymbol1', ROOT, ['keyup', 'change', 'blur', 'mouseout']);
+        setVal('#option_underlyingsymbol1', root, ['keyup', 'change', 'blur', 'mouseout']);
         await sleep(300); await formSettled(6000, SINGLE_SELS);   // date list loads after the symbol
         try { await waitFor(() => hasOpt('#option_expdate1', exp), 3000, 'exp'); }
         catch (e) { if (window.getExpDate) getExpDate('1'); await waitFor(() => hasOpt('#option_expdate1', exp), 6000, 'exp ' + exp); }
@@ -468,7 +468,7 @@
         setVal('#option_duration1', '0');               // Day
         setVal('#option_qualifier1', '');
         await sleep(300);
-        const want = { '#option_transactionType1': 'BC', '#option_contracts1': String(leg.qty), '#option_underlyingsymbol1': ROOT,
+        const want = { '#option_transactionType1': 'BC', '#option_contracts1': String(leg.qty), '#option_underlyingsymbol1': root,
                        '#option_expdate1': exp, '#option_strike1': sv, '#option_stopPrice1': STOP_PRICE, '#option_duration1': '0' };
         for (const [sel, v] of Object.entries(want)) {
             const got = String($(sel).val() || '').toUpperCase();
@@ -1163,4 +1163,33 @@
     }
     window.addEventListener('hashchange', toggle);
     toggle();
+
+    // F next to a sold leg in the Positions box (FT Fill Alert script) opens this page in a hidden frame
+    // and leaves a request: fill a Buy Close stop for that leg here (nothing is sent). Only the hidden
+    // frame does it, so the page you're looking at never changes. The result goes back via localStorage.
+    if (window.top !== window) {
+        const result = (kind, msg) => localStorage.setItem('ftoLegResult', JSON.stringify({ kind, msg, ts: Date.now() }));
+        let legBusy = false;
+        setInterval(async () => {
+            const raw = localStorage.getItem('ftoFillLeg');
+            if (!raw || legBusy) return;
+            let req; try { req = JSON.parse(raw); } catch (e) { localStorage.removeItem('ftoFillLeg'); return; }
+            if (!req || Date.now() - req.ts > 60000) { localStorage.removeItem('ftoFillLeg'); return; }   // stale
+            if (!onOptionPage() && window.headerChange) { headerChange('/cgi-bin/option_order'); return; }  // try again next tick
+            if (!$('#opt_choice').is(':visible')) return;                    // order form still loading
+            localStorage.removeItem('ftoFillLeg');
+            const m = String(req.raw || '').match(/^(\S+)\s+(\d\d\/\d\d\/\d{4})\s+([\d.]+)\s+(Call|Put)/i);
+            if (!m || !(req.qty > 0)) return result('err', '✖ Could not read that leg: ' + req.raw);
+            const leg = { root: m[1].toUpperCase(), exp: m[2], K: parseFloat(m[3]), sd: m[4][0].toUpperCase(), qty: req.qty };
+            const name = `BUY CLOSE ${leg.qty}× ${leg.root} ${leg.K}${leg.sd} exp ${leg.exp}, STOP ${STOP_PRICE}, Day`;
+            legBusy = true;
+            try {
+                result('info', `Filling ${name}…`);
+                await fillStop(leg);
+                result('ok', `✔ Filled in the background (not sent): ${name}.\nAll fields checked.`);
+                log('leg F: filled', leg);
+            } catch (e) { result('err', `✖ Fill failed for ${leg.qty}× ${leg.K}${leg.sd}: ${e.message}`); log('leg F error', e); }
+            finally { legBusy = false; }
+        }, 500);
+    }
 })();

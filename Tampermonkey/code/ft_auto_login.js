@@ -1,4 +1,5 @@
 (function () {
+    if (window.top !== window) return;   // not inside the hidden order frame (FT Spread Order's background fill)
     GM_registerMenuCommand('Reset saved Firstrade login', () => {
         GM_deleteValue('ftUser'); GM_deleteValue('ftPass');
         alert('Saved login cleared. Click FLogin to enter it again.');
