@@ -72,8 +72,10 @@
                                           if (pc > 1000 && pc !== last) chg = last - pc; }
                         let pct = num(['changepercent', 'change_percent', 'pctchange', 'pct_change', 'chgpct', 'percentchange', 'percent', 'pct']);
                         if (isNaN(pct) && !isNaN(chg)) pct = chg / (last - chg) * 100;
+                        const high = num(['high', 'dayhigh', 'day_high', 'highprice', 'intradayhigh', 'hi']);
+                        const low = num(['low', 'daylow', 'day_low', 'lowprice', 'intradaylow', 'lo']);
                         if (isNaN(chg) && !chgWarned && (chgWarned = true)) log('SPX quote has no change field — raw:', String(x).slice(0, 800));
-                        res({ last, chg, pct });
+                        res({ last, chg, pct, high, low });
                     } catch (e) { res(null); }
                 }, error: () => res(null) });
         });
@@ -119,7 +121,7 @@
                 goodSym = s;
                 let { chg, pct } = q;
                 if (isNaN(chg)) ({ chg, pct } = spxHeaderChange());
-                return { spot: q.last, chg, pct, src: 'quote ' + s };
+                return { spot: q.last, chg, pct, high: q.high, low: q.low, src: 'quote ' + s };
             }
         }
         const hdr = $('#mkt-ind-qt-sp500').contents().first().text().replace(/,/g, '');   // page header S&P 500
@@ -892,6 +894,10 @@
         $('#fto-spot').text(s.spot.toFixed(2)).css('color', col);
         $('#fto-chg').text(isNaN(s.chg) ? '' : (up ? '▲ +' : down ? '▼ ' : '') + s.chg.toFixed(2) +
                            (isNaN(s.pct) ? '' : ' (' + (s.pct > 0 ? '+' : '') + s.pct.toFixed(2) + '%)')).css('color', col);
+        const hasHigh = s.high > 1000 && s.high < 30000, hasLow = s.low > 1000 && s.low < 30000;
+        $('#fto-hilo').text(hasHigh || hasLow ?
+            ' · today ' + (hasHigh ? 'H ' + s.high.toFixed(2) : '') +
+            (hasHigh && hasLow ? ' / ' : '') + (hasLow ? 'L ' + s.low.toFixed(2) : '') : '');
         $('#fto-src').text(s.src.replace('$', '')); recompute();
     }
     // automatic sell strike: quote every strike from just out of the money to AUTO_RANGE away,
@@ -1052,7 +1058,7 @@
         if (spotBusy || document.hidden || !onOptionPage()) return;
         spotBusy = true;
         try { const s = await getSpot();
-              if (s) showSpot(s); else { $('#fto-spot, #fto-chg').css('color', '#999'); $('#fto-src').text('quote not available (stale)'); } }
+              if (s) showSpot(s); else { $('#fto-spot, #fto-chg').css('color', '#999'); $('#fto-hilo').text(''); $('#fto-src').text('quote not available (stale)'); } }
         finally { spotBusy = false; }
     }
 
@@ -1067,6 +1073,7 @@
         <div class="fto-sep"></div>
         <div>SPX spot <b id="fto-spot" style="font-size:14px">…</b>
              <b id="fto-chg" style="font-size:12px;margin-left:4px"></b>
+             <span id="fto-hilo" style="font-size:11px;color:#555"></span>
              <span id="fto-src" style="color:#777;font-size:11px">loading…</span></div>
         <div class="fto-sep"></div>
         <div style="white-space:nowrap">Contracts <span class="fto-combo"><input id="fto-qty" value="${DEFAULT_QTY}"><select id="fto-qtysel" title="pick contracts">${
