@@ -442,34 +442,25 @@
     async function fillStop(leg) {
         const cp = leg.sd === 'P' ? 'put' : 'call', exp = todayET(), sv = strikeVal(leg.K);
         if ($('#opt_choice').val() !== 'SO') setVal('#opt_choice', 'SO');
-        await waitFor(() => $('#optionsB_0').is(':visible'), 5000, 'Single Order form');
-        await formSettled(4000, SINGLE_SELS);
+        await waitFor(() => $('#optionsB_0').is(':visible') && SINGLE_SELS.every(sel => $(sel).length), 5000, 'Single Order form');
         setVal('#option_transactionType1', 'BC');
         setVal('#option_contracts1', String(leg.qty), ['keyup', 'change']);
         setVal('#option_underlyingsymbol1', ROOT, ['keyup', 'change', 'blur', 'mouseout']);
-        await sleep(300); await formSettled(6000, SINGLE_SELS);   // date list loads after the symbol
+        // Expiration options load after the symbol; wait only for that list before populating the date.
         try { await waitFor(() => hasOpt('#option_expdate1', exp), 3000, 'exp'); }
         catch (e) { if (window.getExpDate) getExpDate('1'); await waitFor(() => hasOpt('#option_expdate1', exp), 6000, 'exp ' + exp); }
         setVal('#option_expdate1', exp);
-        await sleep(300); await formSettled(6000, SINGLE_SELS);   // strike list loads after the date
         pick('#option_callputtype1_' + cp);
-        await sleep(300); await formSettled(6000, SINGLE_SELS);   // and again after Put/Call
         try { await waitFor(() => hasOpt('#option_strike1', sv), 3000, 'strike'); }
         catch (e) { if (window.getStrike) getStrike('1'); await waitFor(() => hasOpt('#option_strike1', sv), 6000, 'strike ' + sv); }
         setVal('#option_strike1', sv);
-        await sleep(300); await formSettled(4000, SINGLE_SELS);
         if ($('#option_strike1').val() !== sv) {                  // list redrawn and strike dropped: pick it again
-            await waitFor(() => hasOpt('#option_strike1', sv), 6000, 'strike ' + sv); setVal('#option_strike1', sv); await sleep(300);
+            await waitFor(() => hasOpt('#option_strike1', sv), 6000, 'strike ' + sv); setVal('#option_strike1', sv);
         }
-        const tag = leg.K.toFixed(2) + ' ' + cp.toUpperCase();
-        try { await waitFor(() => txt($('#optionquoteresult1')[0]).toUpperCase().includes(tag), 4000, 'quote'); }
-        catch (e) { if (window.getSingleOptionquote) getSingleOptionquote('no', '1'); await sleep(1500); }
         pick('#option_priceType3');                     // Stop
-        await sleep(200);
         setVal('#option_stopPrice1', STOP_PRICE, ['keyup', 'change']);
         setVal('#option_duration1', '0');               // Day
         setVal('#option_qualifier1', '');
-        await sleep(300);
         const want = { '#option_transactionType1': 'BC', '#option_contracts1': String(leg.qty), '#option_underlyingsymbol1': ROOT,
                        '#option_expdate1': exp, '#option_strike1': sv, '#option_stopPrice1': STOP_PRICE, '#option_duration1': '0' };
         for (const [sel, v] of Object.entries(want)) {
@@ -485,9 +476,7 @@
         const done = () => $('.submittedonly1').is(':visible') || $('.previewonly1').is(':visible') || $('#optionorder_submitted_content').is(':visible');
         if (!done()) return;
         if (window.headerChange) headerChange('/cgi-bin/option_order');
-        await sleep(800);
         await waitFor(() => $('#option_transactionType1').length && !done(), 10000, 'a fresh order form');
-        await sleep(500);
     }
     async function previewAndSend() {
         $('#optionorderpageerror').text('');
@@ -495,7 +484,6 @@
         const p = await waitFor(() => { const e = pageError(); if (e) return { e };
             if ($('#option_preview_submitOrder1').is(':visible')) return { ok: 1 }; }, 12000, 'order preview');
         if (p.e) throw new Error('Firstrade rejected preview: ' + p.e);
-        await sleep(400);
         $('#option_preview_submitOrder1')[0].click();                            // Send Order (on preview)
         const c = await waitFor(() => { const e = pageError(); if (e) return { e };
             if ($('.submittedonly1').is(':visible') || $('#optionorder_submitted_content').is(':visible')) return { ok: 1 }; },
@@ -543,10 +531,7 @@
                 await previewAndSend();
                 sent.push(legName(leg));
                 log('stop sent', leg);
-                await sleep(800);
             }
-            await freshForm();
-            await sleep(1500);
             const after = await stopsNeeded().catch(() => null);
             const left = after && after.orderStatusRead ? after.need.map(legName).join(', ') : '?';
             status(`✔ Sent ${sent.length} stop order${sent.length > 1 ? 's' : ''} (STOP ${STOP_PRICE} DAY): ${sent.join(', ')}` +
