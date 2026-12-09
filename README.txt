@@ -5,7 +5,7 @@ FTScript - Setting up the Firstrade Tampermonkey scripts on a new PC
 Each script is a pair of files:
   - Tampermonkey/stub/xxx.user.js  = small stub you install in Tampermonkey
   - Tampermonkey/code/xxx.js       = the real code, which the stub loads from GitHub (master) with @require
-So you only install the three .user.js stubs. Code changes pushed to master
+So you only install the four .user.js stubs. Code changes pushed to master
 reach every PC automatically (Tampermonkey re-downloads the @require file).
 
 
@@ -20,8 +20,8 @@ STEP 1 - Install Tampermonkey in Chrome
    Without this, the scripts install but never run.
 
 
-STEP 2 - Install the three scripts
-----------------------------------
+STEP 2 - Install the four scripts
+---------------------------------
 Open each link in Chrome. Tampermonkey shows an install page - click "Install".
 
   1) FT Auto Login   (one-click login, opens tabs, auto-refresh Positions / Order Status)
@@ -33,7 +33,10 @@ Open each link in Chrome. Tampermonkey shows an install page - click "Install".
   3) FT Fill Alert   (Telegram alerts on fills + short-leg bid alert, /positions /orders /fills /ping)
      https://raw.githubusercontent.com/marukaranmaru/FTScript/master/Tampermonkey/stub/ft_fill_alert.user.js
 
-Check the Tampermonkey dashboard: all three should be listed and enabled.
+  4) FT Home All     (Order Status, Positions and Place Order panels on the Home page)
+     https://raw.githubusercontent.com/marukaranmaru/FTScript/master/Tampermonkey/stub/ft_home_all.user.js
+
+Check the Tampermonkey dashboard: all four should be listed and enabled.
 
 
 STEP 3 - Create the FLogin bookmark
@@ -61,7 +64,7 @@ Tampermonkey stores these values per PC - they do NOT copy over.
       Use "Send test Telegram message" to check again any time.
     - Alerts only run while an Order Status tab is open, 9:25-16:30 ET, Mon-Fri.
 
-  FT Spread Order: nothing to enter.
+  FT Spread Order and FT Home All: nothing to enter.
 
 
 STEP 5 - Check it works
@@ -106,7 +109,34 @@ STEP 5 - Check it works
     reload (even when the strike is the same as before), and if anything didn't
     take, resets the form and fills it once more.
     The panel prints this calculation under the cash line.
+  - The Home page shows the three FT Home All panels at the left (see below).
   - Telegram test message arrives.
+
+
+FT HOME ALL - the Home page panels
+----------------------------------
+Open https://invest.firstrade.com/cgi-bin/main#/cgi-bin/home - three panels, top to bottom:
+
+  1) Order Status - today's orders: time, legs, price, status. Refreshes every second.
+  2) Positions    - copy of the box on the Positions page. On each sold leg:
+                      F = fill a Buy Close stop (not sent)
+                      P = fill AND SEND it
+  3) Place Order  - copy of the Options page panel: F, OK, P, loop, Auto, SLOrder.
+
+Placing an order from Home:
+  1. Pick PUT or CALL, contracts and credit, same as on the Options page.
+  2. Click OK (or F). Firstrade's order form opens to the right of the panels.
+  3. Check it, then click Send Order on that form yourself (after F, Preview it first).
+  4. Click "Hide" to close the form. "Form" on the Place Order panel shows it again.
+  P and Auto SEND a real order in one click. SLOrder sends after the second (confirm) click.
+
+Good to know:
+  - Home has no order form, so the script loads the Options page in a hidden frame.
+    The first order, and every F / P on a sold leg, takes a few seconds longer for this.
+  - It is separate from the other scripts: its own copy of the code is in
+    Tampermonkey/code/ft_home_all.js. A change to ft_order.js or ft_fill_alert.js
+    does not change Home, so make the same change there too if you want it.
+  - New install: try F or OK with 1 contract first.
 
 
 Troubleshooting
