@@ -315,35 +315,50 @@
                     await sleep(300);
                     await formSettled(6000);                       // date lists load after the symbol
 
-                    // 4) side
-                    // switch each leg to the other type and back (like clicking CALL then PUT by hand):
-                    // after Edit, Firstrade only loads the leg details when the Put/Call choice actually changes
+                    // Same order as by hand, each step waiting for Firstrade's lookup to finish:
+                    // 4) expiration date (its list loads slowly after the symbol), 5) strikes,
+                    // 6) Put/Call, which makes Firstrade load the leg details and quotes.
+
+                    // 4) expiration = today: wait for the date list (slow), ask for it again if it doesn't come
+                    try { await waitFor(() => hasOpt('#option_expdate2', exp) && hasOpt('#option_expdate3', exp), 5000, 'exp dates'); }
+                    catch (e) {
+                        status('Waiting for Firstrade to load the expiry dates…', 'warn');
+                        if (window.getExpDate) { getExpDate('2'); getExpDate('3'); }
+                        await waitFor(() => hasOpt('#option_expdate2', exp) && hasOpt('#option_expdate3', exp), 12000, 'exp ' + exp + ' (no 0DTE today?)');
+                    }
+                    await formSettled(4000);
+                    setVal('#option_expdate2', exp); setVal('#option_expdate3', exp);
+                    await sleep(400);
+                    await formSettled(8000);                       // strike lists reload after the date is set
+                    if ($('#option_expdate2').val() !== exp || $('#option_expdate3').val() !== exp) {
+                        setVal('#option_expdate2', exp); setVal('#option_expdate3', exp);
+                        await formSettled(8000);
+                    }
+
+                    // 5) strikes: wait for both values in the lists, then set them (quotes come after Put/Call)
+                    sL = strikeVal(k.long); sS = strikeVal(k.short);
+                    try { await waitFor(() => hasOpt('#option_strike2', sL) && hasOpt('#option_strike3', sS), 5000, 'strikes'); }
+                    catch (e) { if (window.getStrike) { getStrike('2'); getStrike('3'); }
+                        await waitFor(() => hasOpt('#option_strike2', sL) && hasOpt('#option_strike3', sS), 8000, 'strikes ' + sL + '/' + sS); }
+                    await formSettled(4000);
+                    setVal('#option_strike2', sL);
+                    await sleep(250);
+                    setVal('#option_strike3', sS);
+                    await formSettled(4000);
+
+                    // 6) side: switch each leg to the other type and back (like clicking CALL then PUT by hand);
+                    // Firstrade only loads the leg details when the Put/Call choice actually changes
                     const want2 = side === 'P' ? 'put' : 'call', other2 = side === 'P' ? 'call' : 'put';
                     pick('#option_callputtype2_' + other2); pick('#option_callputtype3_' + other2);
                     await sleep(400);
                     pick('#option_callputtype2_' + want2); pick('#option_callputtype3_' + want2);
                     await sleep(400);
-                    await formSettled(6000);                       // Firstrade reloads the date/strike lists after Put/Call changes
+                    await formSettled(6000);
 
-                    // 5) expiration = today (load list if needed)
-                    try { await waitFor(() => hasOpt('#option_expdate2', exp) && hasOpt('#option_expdate3', exp), 3000, 'exp dates'); }
-                    catch (e) { if (window.getExpDate) { getExpDate('2'); getExpDate('3'); }
-                        await waitFor(() => hasOpt('#option_expdate2', exp) && hasOpt('#option_expdate3', exp), 6000, 'exp ' + exp + ' (no 0DTE today?)'); }
-                    setVal('#option_expdate2', exp); setVal('#option_expdate3', exp);
-                    // the strike lists reload after the date is set (slow): wait until they stop changing,
-                    // otherwise the old list is still there and the strike we pick gets wiped
-                    await sleep(400);
-                    await formSettled(8000);
-
-                    // 6) strikes (load list if needed)
-                    sL = strikeVal(k.long); sS = strikeVal(k.short);
-                    try { await waitFor(() => hasOpt('#option_strike2', sL) && hasOpt('#option_strike3', sS), 3000, 'strikes'); }
-                    catch (e) { if (window.getStrike) { getStrike('2'); getStrike('3'); }
-                        await waitFor(() => hasOpt('#option_strike2', sL) && hasOpt('#option_strike3', sS), 6000, 'strikes ' + sL + '/' + sS); }
-                    await formSettled(4000);
-                    q2 = await setStrike('#option_strike2', sL, k.long, side);
+                    // leg details + quotes: wait for each leg; set the strike again if Put/Call reloaded the list
+                    q2 = await setStrike('#option_strike2', sL, k.long, side, $('#option_strike2').val() === sL);
                     await sleep(250);
-                    q3 = await setStrike('#option_strike3', sS, k.short, side);
+                    q3 = await setStrike('#option_strike3', sS, k.short, side, $('#option_strike3').val() === sS);
                     await sleep(300);
                     quoteWarn = (!q2 || !q3) ? `\n⚠ Firstrade quote missing for ${!q2 ? k.long : ''}${!q2 && !q3 ? ' and ' : ''}${!q3 ? k.short : ''} — Preview will try to load it again.` : '';
 
