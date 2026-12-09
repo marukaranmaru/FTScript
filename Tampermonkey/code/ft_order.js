@@ -294,9 +294,7 @@
 
             // 1) strategy = Spread, with an editable spread form (also after Firstrade's own Preview step)
             await ensureSpreadForm();
-            await formSettled();                                   // let Firstrade finish redrawing (slow after Edit)
             if (window.OPT && OPT.reset_order) OPT.reset_order('sp');
-            await formSettled();
 
             // 2)-8) fill the legs. Firstrade can still be redrawing the form (e.g. right after Edit),
             // so if anything didn't take, reset the form and fill it once more.
@@ -310,14 +308,10 @@
                     setVal('#option_contracts2', String(qty), ['keyup', 'change']);
                     setVal('#option_contracts3', String(qty), ['keyup', 'change']);
                     setVal('#option_underlyingsymbol2', ROOT, ['keyup', 'change', 'blur', 'mouseout']);
-                    await sleep(300);
                     setVal('#option_underlyingsymbol3', ROOT, ['keyup', 'change', 'blur', 'mouseout']);
-                    await sleep(300);
-                    await formSettled(6000);                       // date lists load after the symbol
 
-                    // Same order as by hand, each step waiting for Firstrade's lookup to finish:
-                    // 4) expiration date (its list loads slowly after the symbol), 5) strikes,
-                    // 6) Put/Call, which makes Firstrade load the leg details and quotes.
+                    // Same order as by hand, with no fixed pauses (Karan's rule): the only wait is for the
+                    // expiry-date list (slow after the symbol). 4) date, 5) strikes, 6) Put/Call.
 
                     // 4) expiration = today: wait for the date list (slow), ask for it again if it doesn't come
                     try { await waitFor(() => hasOpt('#option_expdate2', exp) && hasOpt('#option_expdate3', exp), 5000, 'exp dates'); }
@@ -342,24 +336,15 @@
                     setVal('#option_strike2', sL);
                     setVal('#option_strike3', sS);
 
-                    // 6) side: switch each leg to the other type and back (like clicking CALL then PUT by hand);
-                    // Firstrade only loads the leg details when the Put/Call choice actually changes
-                    const want2 = side === 'P' ? 'put' : 'call', other2 = side === 'P' ? 'call' : 'put';
-                    pick('#option_callputtype2_' + other2); pick('#option_callputtype3_' + other2);
-                    await sleep(150);
+                    // 6) side: pick Put/Call straight away (no switching back and forth). Not waiting for the
+                    // leg quotes here: Preview (OK) checks them and reloads any that are missing.
+                    const want2 = side === 'P' ? 'put' : 'call';
                     pick('#option_callputtype2_' + want2); pick('#option_callputtype3_' + want2);
-
-                    // leg details + quotes: wait for each leg; set the strike again if Put/Call reloaded the list
-                    q2 = await setStrike('#option_strike2', sL, k.long, side, $('#option_strike2').val() === sL);
-                    await sleep(250);
-                    q3 = await setStrike('#option_strike3', sS, k.short, side, $('#option_strike3').val() === sS);
-                    await sleep(300);
-                    quoteWarn = (!q2 || !q3) ? `\n⚠ Firstrade quote missing for ${!q2 ? k.long : ''}${!q2 && !q3 ? ' and ' : ''}${!q3 ? k.short : ''} — Preview will try to load it again.` : '';
+                    quoteWarn = '';
 
                     // 7) credit + net price
                     pick('#limittype_C3');
                     setVal('input[name="netprice_sp"]', credit, ['keyup', 'change']);
-                    await sleep(300);
 
                     // 8) read everything back before preview
                     want = {
@@ -397,7 +382,7 @@
         } catch (e) {
             status('✖ ' + e.message, 'err'); log('ERROR', e);
         } finally {
-            setTimeout(() => { busy = false; setButtons(true); }, 1500);
+            busy = false; setButtons(true);
         }
     }
 
@@ -719,7 +704,12 @@
         try {
             status('Checking positions and limit…');
             await loadPositions(true);                               // fresh "done" count
-            const f = lastFill, diff = checkForm(f.want, f.sideId);
+            const f = lastFill;
+            // fill doesn't wait after Put/Call any more, so Firstrade may have reloaded a list and dropped a
+            // date or strike: put back any that went missing (only when the wanted value is in the list)
+            for (const sel of ['#option_expdate2', '#option_expdate3', '#option_strike2', '#option_strike3'])
+                if ($(sel).val() !== f.want[sel] && hasOpt(sel, f.want[sel])) { log('re-setting', sel, f.want[sel]); setVal(sel, f.want[sel]); }
+            const diff = checkForm(f.want, f.sideId);
             // use what is actually on the Firstrade form now (in case it was edited by hand)
             const side = $('#option_callputtype3_put').prop('checked') ? 'P' : $('#option_callputtype3_call').prop('checked') ? 'C' : f.side;
             const w = Math.abs(parseFloat($('#option_strike2').val()) - parseFloat($('#option_strike3').val()));
