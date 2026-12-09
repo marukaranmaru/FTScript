@@ -1184,11 +1184,18 @@
             const name = `BUY CLOSE ${leg.qty}× ${leg.root} ${leg.K}${leg.sd} exp ${leg.exp}, STOP ${STOP_PRICE}, Day`;
             legBusy = true;
             try {
-                result('info', `Filling ${name}…`);
+                result('info', `${req.send ? 'Placing' : 'Filling'} ${name}…`);
                 await fillStop(leg);
-                result('ok', `✔ Filled in the background (not sent): ${name}.\nAll fields checked.`);
-                log('leg F: filled', leg);
-            } catch (e) { result('err', `✖ Fill failed for ${leg.qty}× ${leg.K}${leg.sd}: ${e.message}`); log('leg F error', e); }
+                if (!req.send) {
+                    result('ok', `✔ Filled in the background (not sent): ${name}.\nAll fields checked.`);
+                    log('leg F: filled', leg);
+                } else {                                                // P: Preview + Send Order
+                    result('info', `Filled — sending ${name}…`);
+                    await previewAndSend();
+                    result('ok', `✔ ORDER PLACED: ${name}.\nIt's a working stop order now — see Order Status.`);
+                    log('leg P: sent', leg);
+                }
+            } catch (e) { result('err', `✖ ${req.send ? 'NOT placed' : 'Fill failed'} for ${leg.qty}× ${leg.K}${leg.sd}: ${e.message}`); log('leg F/P error', e); }
             finally { legBusy = false; }
         }, 500);
     }

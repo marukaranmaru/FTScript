@@ -313,8 +313,10 @@
                 const b = e.target.closest('.ft-legf'); if (!b) return;
                 // handed to FT Spread Order, which fills the order page in a hidden frame:
                 // this page stays on Positions; the result shows under the box
-                localStorage.setItem('ftoFillLeg', JSON.stringify({ raw: b.dataset.sym, qty: Number(b.dataset.qty), ts: Date.now() }));
-                localStorage.setItem('ftoLegResult', JSON.stringify({ kind: 'info', msg: 'Filling the order in the background…', ts: Date.now() }));
+                const send = b.dataset.send === '1';
+                if (document.getElementById('ft-bgorder') && /Filling|Placing/.test(localStorage.getItem('ftoLegResult') || '')) return;   // one at a time
+                localStorage.setItem('ftoFillLeg', JSON.stringify({ raw: b.dataset.sym, qty: Number(b.dataset.qty), send, ts: Date.now() }));
+                localStorage.setItem('ftoLegResult', JSON.stringify({ kind: 'info', msg: (send ? 'Placing' : 'Filling') + ' the order in the background…', ts: Date.now() }));
                 let fr = document.getElementById('ft-bgorder');
                 if (fr) fr.remove();                                  // fresh frame for every request
                 fr = document.createElement('iframe');
@@ -339,8 +341,10 @@
                         `${pad(p.cost, 6)}${pad(p.bid, 6)}${pad(p.ask, 6)}<b style="color:${plCol(p.pl)}">${esc(p.pl)}</b>` +
                         // F on a sold (negative) option leg: open the order page with its Buy Close stop filled in
                         (Number(p.qty) < 0 && /^\S+\s+\d\d\/\d\d\/\d{4}\s+[\d.]+\s+(Call|Put)/i.test(p.raw || '')
-                            ? ` <button class="ft-legf" data-sym="${esc(p.raw)}" data-qty="${-Number(p.qty)}" title="F: open the order page and fill a Buy Close stop for this leg (not sent)" ` +
-                              `style="font:700 11px sans-serif;padding:0 6px;line-height:16px;border:1px solid #b71c1c;border-radius:3px;background:#fff;color:#b71c1c;cursor:pointer">F</button>`
+                            ? ` <button class="ft-legf" data-sym="${esc(p.raw)}" data-qty="${-Number(p.qty)}" title="F: fill a Buy Close stop for this leg in the background (not sent)" ` +
+                              `style="font:700 11px sans-serif;padding:0 6px;line-height:16px;border:1px solid #b71c1c;border-radius:3px;background:#fff;color:#b71c1c;cursor:pointer">F</button>` +
+                              `<button class="ft-legf" data-send="1" data-sym="${esc(p.raw)}" data-qty="${-Number(p.qty)}" title="P: fill AND SEND a Buy Close stop for this leg, in the background" ` +
+                              `style="margin-left:3px;font:700 11px sans-serif;padding:0 6px;line-height:16px;border:0;border-radius:3px;background:#7f0000;color:#fff;cursor:pointer">P</button>`
                             : '') + '\n';
             for (const t of totals)
                 html += `\n<b>${esc(t.name)}</b>  P/L <b style="color:${plCol(t.pl)}">${esc(t.pl)}</b> · day ${esc(t.day)} · MV ${esc(t.mv)}`;
