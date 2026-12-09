@@ -989,14 +989,16 @@
         if (busy || autoBusy) return;                               // one order at a time (no double orders)
         autoBusy = true; $('.fto-place, .fto-auto').prop('disabled', true).css('opacity', .5);
         const tag = side === 'P' ? 'PUT' : 'CALL';
+        // today's orders before sending (fetched while filling, no extra wait), to spot the new one afterwards
+        const beforeP = spreadOrders().catch(() => null);
         try {
             await fill(side, w);
-            if (!lastFill) return;                                   // fill showed its own error
+            if (!lastFill) { status('✖ NOT placed: ' + $('#fto-status').text().replace(/^✖\s*/, ''), 'err'); return; }
             const f = lastFill;
             await waitIdle();
             await preview();                                         // limit + quote checks, opens Firstrade Preview
             const send = findSend();
-            if (!send) return;                                       // preview blocked or rejected: its message is shown
+            if (!send) { status('✖ NOT placed: ' + $('#fto-status').text().replace(/^[✖⚠✔]\s*/, ''), 'err'); return; }
             status(`Placing ${tag}: sending SELL ${f.k.short} / BUY ${f.k.long} x${f.qty} @ ${f.credit} credit…`);
             log('place now: sending', f);
             send.click();
@@ -1004,10 +1006,20 @@
                 if (spDone() || $('.submittedonly1').is(':visible') || $('#optionorder_submitted_content').is(':visible')) return { ok: 1 }; },
                 15000, 'order confirmation (check Order Status!)');
             if (r.e) throw new Error('Firstrade rejected order: ' + r.e);
-            status(`✔ ${tag} SENT: SELL ${ROOT} ${f.k.short}${side} / BUY ${f.k.long}${side} x${f.qty} @ ${f.credit} credit. Check Order Status.`, 'ok');
+            const what = `SELL ${ROOT} ${f.k.short}${side} / BUY ${f.k.long}${side} x${f.qty} @ ${f.credit} cr`;
+            status(`✔ ORDER PLACED: ${what}.\nChecking Order Status: executed or open…`, 'ok');
             log('place now: sent', f);
+            // placed → executed (filled) or still open, from Order Status (up to ~25 s)
+            const before = new Set(((await beforeP) || []).map(o => o.id));
+            const out = await waitOutcome(before, f.k, side);
+            const st = out.o ? out.o.status : '';
+            if (out.state === 'filled') status(`✔ ORDER PLACED and EXECUTED (${st}): ${what}.`, 'ok');
+            else if (out.state === 'pending') status(`⏳ ORDER PLACED, still OPEN (${st || 'pending'}): ${what}.\nNot filled yet — check Order Status.`, 'warn');
+            else if (out.state === 'dead') status(`✖ ORDER PLACED but ${st.toUpperCase()}: ${what}.`, 'err');
+            else status(`✔ ORDER PLACED: ${what}.\n⚠ Couldn't find it on Order Status yet — check there for executed / open.`, 'warn');
+            log('place now: outcome', out);
             loadPositions(true);
-        } catch (e) { status('✖ Place: ' + e.message, 'err'); log('place now error', e); }
+        } catch (e) { status('✖ NOT placed: ' + e.message, 'err'); log('place now error', e); }
         finally { autoBusy = false; $('.fto-place, .fto-auto').prop('disabled', false).css('opacity', 1); }
     }
 
