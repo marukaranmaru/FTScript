@@ -421,23 +421,49 @@
         });
         return Object.values(legs);
     }
-    async function openStops() {                        // working Buy Close stops, per leg (qty)
+    async function stopOrders() {
         const doc = await fetchDoc('/cgi-bin/orderstatus');
         const rows = doc.querySelectorAll('#order_status tbody tr[id]');
         if (!doc.querySelector('#order_status')) return null;   // could not read
-        const out = {};
+        const out = [], today = todayET();
         rows.forEach(tr => {
             const td = tr.querySelectorAll('td');
             if (td.length < 9) return;
             const tx = cellLines(td[1]), qty = cellLines(td[2]), sym = cellLines(td[3]), type = txt(td[4]), st = txt(td[8]);
             if (tx.length !== 1 || !/buy close/i.test(tx[0]) || !/stop/i.test(type)) return;
-            if (/bought|sold|filled|cancel|reject|expire/i.test(st)) return;   // only working orders
             const m = (sym[0] || '').match(/^(\S+)\s+(\d\d\/\d\d\/\d{4})\s+([\d.]+)\s+(Call|Put)/i);
-            if (!m || m[1].toUpperCase() !== ROOT || m[2] !== todayET()) return;
-            const k = legKey(m[4][0].toUpperCase(), m[3]);
-            out[k] = (out[k] || 0) + (parseFloat(qty[0]) || 0);
+            if (!m || m[1].toUpperCase() !== ROOT || m[2] !== today) return;
+            out.push({ id: tr.id, sd: m[4][0].toUpperCase(), K: parseFloat(m[3]),
+                       qty: parseFloat(qty[0]) || 0, type, status: st });
         });
         return out;
+    }
+    async function openStops() {                        // working Buy Close stops, per leg (qty)
+        const orders = await stopOrders();
+        if (!orders) return null;
+        const out = {};
+        for (const order of orders) {
+            if (/bought|sold|filled|cancel|reject|expire/i.test(order.status)) continue;
+            const k = legKey(order.sd, order.K);
+            out[k] = (out[k] || 0) + order.qty;
+        }
+        return out;
+    }
+    async function showStopOrderStatus() {
+        const btn = $('#fto-stop-status'), result = $('#fto-stop-status-result');
+        btn.prop('disabled', true).text('Loading…');
+        result.show().text('Reading SL order status…').css('color', '#333');
+        try {
+            const orders = await stopOrders();
+            if (!orders) throw new Error('Could not read Order Status. Check that you are logged in.');
+            result.text(orders.length
+                ? `SL orders · ${ROOT} · exp ${todayET()}\n` + orders.map(order =>
+                    `${legName(order)} · ${order.type} · ${order.status || 'Status unavailable'} (order ${order.id})`).join('\n')
+                : `No Buy Close stop orders found for ${ROOT} expiring today (${todayET()}).`);
+        } catch (e) {
+            log('SL order status failed', e);
+            result.text('SL order status failed: ' + e.message).css('color', '#b71c1c');
+        } finally { btn.prop('disabled', false).text('SL order status'); }
     }
     async function fillStop(leg) {
         const cp = leg.sd === 'P' ? 'put' : 'call', exp = todayET(), sv = strikeVal(leg.K);
@@ -1114,7 +1140,8 @@
             <div id="fto-cq2" class="fto-q"></div>
           </div>
         </div>
-        <div style="margin-top:8px"><button id="fto-stop" class="fto-slbtn" title="Sends Buy Close STOP ${STOP_PRICE} DAY for every sold leg without a working stop (click twice to confirm)">SLOrder</button></div>
+        <div style="margin-top:8px"><button id="fto-stop" class="fto-slbtn" title="Sends Buy Close STOP ${STOP_PRICE} DAY for every sold leg without a working stop (click twice to confirm)">SLOrder</button><button id="fto-stop-status" type="button" title="Read today's SPXW Buy Close stop orders without placing or changing orders" style="margin-left:6px;padding:6px 10px;border:1px solid #90a4ae;border-radius:4px;background:#fff;color:#455a64;font:600 12px sans-serif;cursor:pointer">SL order status</button></div>
+        <div id="fto-stop-status-result" role="status" style="display:none;margin-top:6px;font-size:12px;white-space:pre-line;overflow-wrap:anywhere"></div>
         <div class="fto-sep"></div>
         <div id="fto-status" style="font-size:12px;min-height:16px"></div>
       </div>`).appendTo('body');
@@ -1135,6 +1162,7 @@
         $('#fto-panel').on('click', '.fto-away', function () { openSide($(this).closest('.fto-side').data('x')); });
         openSide('P');
         $('#fto-stop').on('click', stopLoss);
+        $('#fto-stop-status').on('click', showStopOrderStatus);
         $('#fto-panel').on('click', '.fto-arr', function () { nudge($(this).data('side'), Number($(this).data('d'))); $('.fto-q').css('opacity', .4); refreshQuotes().then(() => $('.fto-q').css('opacity', 1)); });
         $('#fto-panel').on('click', '.fto-carr', function () {   // credit ±0.05 (min 0.05)
             const cur = Math.round((parseFloat($('#fto-credit').val()) || 0) * 100);
