@@ -5,9 +5,8 @@ FTScript - Setting up the Firstrade Tampermonkey scripts on a new PC
 Each script is a pair of files:
   - Tampermonkey/stub/xxx.user.js  = small stub you install in Tampermonkey
   - Tampermonkey/code/xxx.js       = the real code, which the stub loads from GitHub (master) with @require
-So you only install the three .user.js stubs. Tampermonkey caches @require
-files; bump the relevant stub version when releasing code changes, then check
-for userscript updates on each PC to load the new version.
+So you only install the three .user.js stubs. Code changes pushed to master
+reach every PC automatically (Tampermonkey re-downloads the @require file).
 
 
 STEP 1 - Install Tampermonkey in Chrome
@@ -69,9 +68,7 @@ STEP 5 - Check it works
 -----------------------
   - FLogin logs in and opens all tabs.
   - Positions and Order Status tabs show the Auto-refresh button (ON).
-  - Home, Order Status, and Options show the Order Status, Position, and
-    Place Order panels at bottom-left, in that order, with live data.
-    Open Trading > Options before using the order placement controls.
+  - The Options page shows the spread order panel (buttons at bottom-left).
     SPX spot shows today's change next to it, e.g. "6850.12 ▲ +12.34 (+0.18%)":
     green when SPX is up today, red when down, black when flat or unknown.
     For now the panel is 10-wide only: the 20w PUT/CALL rows are hidden
@@ -116,7 +113,6 @@ Troubleshooting
 ---------------
   - Script not running at all     -> Step 1.3 ("Allow user scripts" / Developer mode).
   - Old code still running         -> Tampermonkey dashboard -> Utilities / script ->
-                                      "Check for userscript updates", then reload Firstrade.
-                                      If needed, reinstall the stub from the link.
+                                      "Check for userscript updates", or reinstall from the link.
   - Changes to settings at the top of a .js file (e.g. SHORT_BID_ALERT) -> edit in the repo,
     push to master, then update as above on each PC.

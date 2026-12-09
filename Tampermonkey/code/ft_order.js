@@ -26,7 +26,6 @@
     const sleep = ms => new Promise(r => setTimeout(r, ms));
     const log = (...a) => console.log('FT Order:', ...a);
     const onOptionPage = () => location.hash.includes('option_order');
-    const onPanelPage = () => onOptionPage() || /^#\/cgi-bin\/(?:home|orderstatus)(?:[/?]|$)/.test(location.hash);
     const SPOT_MS = 1000;           // SPX spot refresh interval
     const QUOTE_MS = 1000;          // bid/ask refresh interval for the 4 spread rows
     const PLAN_MS = 1000;           // cash + positions refresh for the plan box
@@ -73,10 +72,8 @@
                                           if (pc > 1000 && pc !== last) chg = last - pc; }
                         let pct = num(['changepercent', 'change_percent', 'pctchange', 'pct_change', 'chgpct', 'percentchange', 'percent', 'pct']);
                         if (isNaN(pct) && !isNaN(chg)) pct = chg / (last - chg) * 100;
-                        const high = num(['high', 'dayhigh', 'day_high', 'dayhi', 'day_hi', 'highprice', 'intradayhigh', 'intradaydayhigh', 'dh', 'hi']);
-                        const low = num(['low', 'daylow', 'day_low', 'daylo', 'day_lo', 'lowprice', 'intradaylow', 'intradaydaylow', 'dl', 'lo']);
                         if (isNaN(chg) && !chgWarned && (chgWarned = true)) log('SPX quote has no change field — raw:', String(x).slice(0, 800));
-                        res({ last, chg, pct, high, low });
+                        res({ last, chg, pct });
                     } catch (e) { res(null); }
                 }, error: () => res(null) });
         });
@@ -122,7 +119,7 @@
                 goodSym = s;
                 let { chg, pct } = q;
                 if (isNaN(chg)) ({ chg, pct } = spxHeaderChange());
-                return { spot: q.last, chg, pct, high: q.high, low: q.low, src: 'quote ' + s };
+                return { spot: q.last, chg, pct, src: 'quote ' + s };
             }
         }
         const hdr = $('#mkt-ind-qt-sp500').contents().first().text().replace(/,/g, '');   // page header S&P 500
@@ -422,72 +419,55 @@
         });
         return Object.values(legs);
     }
-    async function stopOrders() {
+    async function openStops() {                        // working Buy Close stops, per leg (qty)
         const doc = await fetchDoc('/cgi-bin/orderstatus');
         const rows = doc.querySelectorAll('#order_status tbody tr[id]');
         if (!doc.querySelector('#order_status')) return null;   // could not read
-        const out = [], today = todayET();
+        const out = {};
         rows.forEach(tr => {
             const td = tr.querySelectorAll('td');
             if (td.length < 9) return;
             const tx = cellLines(td[1]), qty = cellLines(td[2]), sym = cellLines(td[3]), type = txt(td[4]), st = txt(td[8]);
             if (tx.length !== 1 || !/buy close/i.test(tx[0]) || !/stop/i.test(type)) return;
+            if (/bought|sold|filled|cancel|reject|expire/i.test(st)) return;   // only working orders
             const m = (sym[0] || '').match(/^(\S+)\s+(\d\d\/\d\d\/\d{4})\s+([\d.]+)\s+(Call|Put)/i);
-            if (!m || m[1].toUpperCase() !== ROOT || m[2] !== today) return;
-            out.push({ id: tr.id, sd: m[4][0].toUpperCase(), K: parseFloat(m[3]),
-                       qty: parseFloat(qty[0]) || 0, type, status: st });
+            if (!m || m[1].toUpperCase() !== ROOT || m[2] !== todayET()) return;
+            const k = legKey(m[4][0].toUpperCase(), m[3]);
+            out[k] = (out[k] || 0) + (parseFloat(qty[0]) || 0);
         });
         return out;
-    }
-    async function openStops() {                        // working Buy Close stops, per leg (qty)
-        const orders = await stopOrders();
-        if (!orders) return null;
-        const out = {};
-        for (const order of orders) {
-            if (/bought|sold|filled|cancel|reject|expire/i.test(order.status)) continue;
-            const k = legKey(order.sd, order.K);
-            out[k] = (out[k] || 0) + order.qty;
-        }
-        return out;
-    }
-    async function showStopOrderStatus() {
-        const btn = $('#fto-stop-status'), result = $('#fto-stop-status-result');
-        btn.prop('disabled', true).text('Loading…');
-        result.show().text('Reading SL order status…').css('color', '#333');
-        try {
-            const orders = await stopOrders();
-            if (!orders) throw new Error('Could not read Order Status. Check that you are logged in.');
-            result.text(orders.length
-                ? `SL orders · ${ROOT} · exp ${todayET()}\n` + orders.map(order =>
-                    `${legName(order)} · ${order.type} · ${order.status || 'Status unavailable'} (order ${order.id})`).join('\n')
-                : `No Buy Close stop orders found for ${ROOT} expiring today (${todayET()}).`);
-        } catch (e) {
-            log('SL order status failed', e);
-            result.text('SL order status failed: ' + e.message).css('color', '#b71c1c');
-        } finally { btn.prop('disabled', false).text('SL order status'); }
     }
     async function fillStop(leg) {
         const cp = leg.sd === 'P' ? 'put' : 'call', exp = todayET(), sv = strikeVal(leg.K);
         if ($('#opt_choice').val() !== 'SO') setVal('#opt_choice', 'SO');
-        await waitFor(() => $('#optionsB_0').is(':visible') && SINGLE_SELS.every(sel => $(sel).length), 5000, 'Single Order form');
+        await waitFor(() => $('#optionsB_0').is(':visible'), 5000, 'Single Order form');
+        await formSettled(4000, SINGLE_SELS);
         setVal('#option_transactionType1', 'BC');
         setVal('#option_contracts1', String(leg.qty), ['keyup', 'change']);
         setVal('#option_underlyingsymbol1', ROOT, ['keyup', 'change', 'blur', 'mouseout']);
-        // Expiration options load after the symbol; wait only for that list before populating the date.
+        await sleep(300); await formSettled(6000, SINGLE_SELS);   // date list loads after the symbol
         try { await waitFor(() => hasOpt('#option_expdate1', exp), 3000, 'exp'); }
         catch (e) { if (window.getExpDate) getExpDate('1'); await waitFor(() => hasOpt('#option_expdate1', exp), 6000, 'exp ' + exp); }
         setVal('#option_expdate1', exp);
+        await sleep(300); await formSettled(6000, SINGLE_SELS);   // strike list loads after the date
         pick('#option_callputtype1_' + cp);
+        await sleep(300); await formSettled(6000, SINGLE_SELS);   // and again after Put/Call
         try { await waitFor(() => hasOpt('#option_strike1', sv), 3000, 'strike'); }
         catch (e) { if (window.getStrike) getStrike('1'); await waitFor(() => hasOpt('#option_strike1', sv), 6000, 'strike ' + sv); }
         setVal('#option_strike1', sv);
+        await sleep(300); await formSettled(4000, SINGLE_SELS);
         if ($('#option_strike1').val() !== sv) {                  // list redrawn and strike dropped: pick it again
-            await waitFor(() => hasOpt('#option_strike1', sv), 6000, 'strike ' + sv); setVal('#option_strike1', sv);
+            await waitFor(() => hasOpt('#option_strike1', sv), 6000, 'strike ' + sv); setVal('#option_strike1', sv); await sleep(300);
         }
+        const tag = leg.K.toFixed(2) + ' ' + cp.toUpperCase();
+        try { await waitFor(() => txt($('#optionquoteresult1')[0]).toUpperCase().includes(tag), 4000, 'quote'); }
+        catch (e) { if (window.getSingleOptionquote) getSingleOptionquote('no', '1'); await sleep(1500); }
         pick('#option_priceType3');                     // Stop
+        await sleep(200);
         setVal('#option_stopPrice1', STOP_PRICE, ['keyup', 'change']);
         setVal('#option_duration1', '0');               // Day
         setVal('#option_qualifier1', '');
+        await sleep(300);
         const want = { '#option_transactionType1': 'BC', '#option_contracts1': String(leg.qty), '#option_underlyingsymbol1': ROOT,
                        '#option_expdate1': exp, '#option_strike1': sv, '#option_stopPrice1': STOP_PRICE, '#option_duration1': '0' };
         for (const [sel, v] of Object.entries(want)) {
@@ -503,7 +483,9 @@
         const done = () => $('.submittedonly1').is(':visible') || $('.previewonly1').is(':visible') || $('#optionorder_submitted_content').is(':visible');
         if (!done()) return;
         if (window.headerChange) headerChange('/cgi-bin/option_order');
+        await sleep(800);
         await waitFor(() => $('#option_transactionType1').length && !done(), 10000, 'a fresh order form');
+        await sleep(500);
     }
     async function previewAndSend() {
         $('#optionorderpageerror').text('');
@@ -511,6 +493,7 @@
         const p = await waitFor(() => { const e = pageError(); if (e) return { e };
             if ($('#option_preview_submitOrder1').is(':visible')) return { ok: 1 }; }, 12000, 'order preview');
         if (p.e) throw new Error('Firstrade rejected preview: ' + p.e);
+        await sleep(400);
         $('#option_preview_submitOrder1')[0].click();                            // Send Order (on preview)
         const c = await waitFor(() => { const e = pageError(); if (e) return { e };
             if ($('.submittedonly1').is(':visible') || $('#optionorder_submitted_content').is(':visible')) return { ok: 1 }; },
@@ -558,7 +541,10 @@
                 await previewAndSend();
                 sent.push(legName(leg));
                 log('stop sent', leg);
+                await sleep(800);
             }
+            await freshForm();
+            await sleep(1500);
             const after = await stopsNeeded().catch(() => null);
             const left = after && after.orderStatusRead ? after.need.map(legName).join(', ') : '?';
             status(`✔ Sent ${sent.length} stop order${sent.length > 1 ? 's' : ''} (STOP ${STOP_PRICE} DAY): ${sent.join(', ')}` +
@@ -756,55 +742,9 @@
     /* ---------- live bid/ask under each spread row ---------- */
     const QROWS = () => [['P', width, '#fto-pq'], ['P', WIDTH2, '#fto-pq2'], ['C', width, '#fto-cq'], ['C', WIDTH2, '#fto-cq2']]
         .filter(([, w, sel]) => SHOW_MAIN || sel.endsWith('2'));
-    const activeRefreshes = new Map();
-    function renderDataTable(selector, headers, rows, emptyText) {
-        const target = $(selector).empty().css('color', '#333');
-        if (!rows.length) { target.text(emptyText); return; }
-        const table = $('<table class="fto-data-table"></table>');
-        const heading = $('<tr></tr>');
-        headers.forEach(header => heading.append($('<th></th>').text(header)));
-        table.append($('<thead></thead>').append(heading));
-        const body = $('<tbody></tbody>');
-        rows.forEach(cells => {
-            const row = $('<tr></tr>');
-            cells.forEach(cell => row.append($('<td></td>').text(cell)));
-            body.append(row);
-        });
-        target.append(table.append(body));
-    }
-    let ordersBusy = false;
-    async function loadOrderStatus() {
-        if (ordersBusy) return;
-        ordersBusy = true; setRefreshActivity('orders', true);
-        try {
-            const doc = await fetchDoc('/cgi-bin/orderstatus');
-            if (!doc.querySelector('#order_status')) throw new Error('Could not read Order Status (logged out?).');
-            const rows = [...doc.querySelectorAll('#order_status tbody tr[id]')].filter(row => row.querySelectorAll('td').length >= 9)
-                .map(row => {
-                    const cells = row.querySelectorAll('td');
-                    return [cellLines(cells[3]).join('\n'), cellLines(cells[1]).join('\n'),
-                            cellLines(cells[2]).join('\n'), txt(cells[4]), txt(cells[8])];
-                });
-            renderDataTable('#fto-orders-data', ['Symbol', 'Action', 'Qty', 'Type', 'Status'], rows, 'No orders found.');
-        } catch (e) {
-            log('order status refresh failed', e);
-            $('#fto-orders-data').text('Order Status unavailable: ' + e.message).css('color', '#b71c1c');
-        } finally { ordersBusy = false; setRefreshActivity('orders', false); }
-    }
-    function setRefreshActivity(section, active) {
-        const count = (activeRefreshes.get(section) || 0) + (active ? 1 : -1);
-        if (count > 0) activeRefreshes.set(section, count); else activeRefreshes.delete(section);
-        const refreshing = activeRefreshes.size > 0;
-        $('#fto-refresh').toggleClass('refreshing', refreshing)
-            .attr({ 'aria-label': refreshing ? 'Refreshing embedded sections' : 'Refresh embedded sections',
-                    title: refreshing ? 'Refreshing embedded sections' : 'Refresh embedded sections now' })
-            .find('.fto-refresh-label').text(refreshing ? 'Refreshing…' : 'Refresh');
-        $(`#fto-${section}-refresh`).toggleClass('refreshing', count > 0)
-            .find('.fto-refresh-label').text(count > 0 ? 'Refreshing…' : 'Refresh');
-    }
     async function refreshQuotes() {
-        if (quoteBusy || document.hidden || !onPanelPage() || !(curSpot > 1000)) return;
-        quoteBusy = true; setRefreshActivity('quotes', true);
+        if (quoteBusy || document.hidden || !onOptionPage() || !(curSpot > 1000)) return;
+        quoteBusy = true;
         try {
             const spot = curSpot, need = {}, got = {};
             for (const [sd, w] of QROWS()) { const k = calc(sd, spot, w); need[sd + k.short] = [sd, k.short]; need[sd + k.long] = [sd, k.long]; }
@@ -818,7 +758,7 @@
                     (isNaN(nat) ? '<span style="color:#777">n/a</span>' :
                      `<span style="color:#000">${nat >= 0 ? 'cr' : 'debit'}</span> <b style="color:${ok ? '#1b5e20' : '#b71c1c'}">${Math.abs(nat).toFixed(2)}</b>`));
             }
-        } finally { quoteBusy = false; setRefreshActivity('quotes', false); }
+        } finally { quoteBusy = false; }
     }
 
     /* ---------- position-size plan from the Balances page ---------- */
@@ -826,7 +766,7 @@
     const money = v => '$' + Math.round(v).toLocaleString('en-US');
     let cashBusy = false, posBusy = false;
     async function loadCash() {
-        if (cashBusy) return; cashBusy = true; setRefreshActivity('cash', true);
+        if (cashBusy) return; cashBusy = true;
         try {
             const html = await (await fetch('/cgi-bin/acctbalance', { credentials: 'same-origin', cache: 'no-store' })).text();
             const t = new DOMParser().parseFromString(html, 'text/html').body.textContent.replace(/\s+/g, ' ');
@@ -837,26 +777,20 @@
             cash = cashNow - cashChg;                  // start of day = current - today's change
             if (!m) log('Cash Balance not found on balance page:', t.slice(0, 400));
         } catch (e) { log('balance fetch failed', e); }
-        finally { cashBusy = false; setRefreshActivity('cash', false); }
+        finally { cashBusy = false; }
         plan();
     }
     // today's SPXW spreads already open, read from the Positions page.
     // risk = total spread width x contracts per side (e.g. 3 x 10-wide = 30 -> 1.5 in 20w units)
     let risk = { P: NaN, C: NaN }, unpaired = { P: 0, C: 0 }, posTimer = null;
     async function loadPositions(force) {
-        if (posBusy && !force) return; posBusy = true; setRefreshActivity('positions', true);
+        if (posBusy && !force) return; posBusy = true;
         try {
             const html = await (await fetch('/cgi-bin/acctpositions', { credentials: 'same-origin', cache: 'no-store' })).text();
             const doc = new DOMParser().parseFromString(html, 'text/html');
             if (!doc.querySelector('.positions, #option_positiontable, tr.header_total')) {
-                log('positions page not recognised:', html.slice(0, 300)); risk = { P: NaN, C: NaN };
-                $('#fto-positions-data').text('Positions unavailable (logged out?).').css('color', '#b71c1c');
-                return plan();
+                log('positions page not recognised:', html.slice(0, 300)); risk = { P: NaN, C: NaN }; return plan();
             }
-            const positionRows = [...doc.querySelectorAll('tr')].filter(tr => tr.querySelector('td.streaming43'));
-            renderDataTable('#fto-positions-data', ['Symbol', 'Qty'], positionRows.map(tr => [
-                txt(tr.querySelector('td.streaming52 a') || tr.querySelector('td')), txt(tr.querySelector('td.streaming43'))
-            ]), 'No positions found.');
             const today = todayET(), rk = { P: 0, C: 0 }, q = { P: 0, C: 0 };
             [...doc.querySelectorAll('tr')].filter(tr => tr.querySelector('td.streaming43')).forEach(tr => {
                 const sym = ((tr.querySelector('td.streaming52 a') || tr.querySelector('td')).textContent || '').trim();
@@ -871,11 +805,8 @@
             });
             risk = { P: Math.max(0, rk.P), C: Math.max(0, rk.C) };
             unpaired = q;
-        } catch (e) {
-            log('positions fetch failed', e); risk = { P: NaN, C: NaN };
-            $('#fto-positions-data').text('Positions unavailable: ' + e.message).css('color', '#b71c1c');
-        }
-        finally { posBusy = false; setRefreshActivity('positions', false); }
+        } catch (e) { log('positions fetch failed', e); risk = { P: NaN, C: NaN }; }
+        finally { posBusy = false; }
         plan();
     }
     const num = v => Number.isInteger(v) ? String(v) : (Math.round(v * 10) / 10).toFixed(1);
@@ -951,7 +882,7 @@
         const c = { ok: '#1b5e20', err: '#b71c1c', warn: '#e65100' }[kind] || '#333';
         $('#fto-status').text(msg).css({ color: c, 'white-space': 'pre-line' });
     }
-    function setButtons(on) { $('#fto-stop, .fto-auto, .fto-fill, .fto-place').prop('disabled', !on).css('opacity', on ? 1 : 0.5); }
+    function setButtons(on) { $('#fto-put, #fto-call, #fto-put2, #fto-call2, #fto-stop, .fto-auto, .fto-fill, .fto-place').prop('disabled', !on).css('opacity', on ? 1 : 0.5); }
     function showSpot(s) {
         const first = !(curSpot > 1000);
         curSpot = s.spot;
@@ -961,17 +892,13 @@
         $('#fto-spot').text(s.spot.toFixed(2)).css('color', col);
         $('#fto-chg').text(isNaN(s.chg) ? '' : (up ? '▲ +' : down ? '▼ ' : '') + s.chg.toFixed(2) +
                            (isNaN(s.pct) ? '' : ' (' + (s.pct > 0 ? '+' : '') + s.pct.toFixed(2) + '%)')).css('color', col);
-        const hasHigh = s.high > 1000 && s.high < 30000, hasLow = s.low > 1000 && s.low < 30000;
-        $('#fto-hilo').toggle(hasHigh || hasLow);
-        $('#fto-high').toggle(hasHigh).find('b').text(hasHigh ? s.high.toFixed(2) : '');
-        $('#fto-low').toggle(hasLow).find('b').text(hasLow ? s.low.toFixed(2) : '');
         $('#fto-src').text(s.src.replace('$', '')); recompute();
     }
     // automatic sell strike: quote every strike from just out of the money to AUTO_RANGE away,
     // then take the FARTHEST sell strike where (sell bid - buy ask) for the 20w spread >= Credit box (default 0.05)
     let scanBusy = false, scanTimer = null, scanNote = { P: '', C: '', P2: '', C2: '' };
     async function autoScan() {
-        if (scanBusy || document.hidden || !onPanelPage() || !(curSpot > 1000)) return;
+        if (scanBusy || document.hidden || !onOptionPage() || !(curSpot > 1000)) return;
         scanBusy = true;
         try {
             const spot = curSpot, target = parseFloat($('#fto-credit').val()) || 0.05;
@@ -1121,47 +1048,26 @@
         }
         $('.fto-wlbl').text(width);
     }
-    async function refreshSpot() {          // runs every SPOT_MS while a panel page is open
-        if (spotBusy || document.hidden || !onPanelPage()) return;
-        spotBusy = true; setRefreshActivity('spot', true);
+    async function refreshSpot() {          // runs every SPOT_MS while the Options page is open
+        if (spotBusy || document.hidden || !onOptionPage()) return;
+        spotBusy = true;
         try { const s = await getSpot();
-              if (s) showSpot(s); else { $('#fto-spot, #fto-chg').css('color', '#999'); $('#fto-hilo').hide(); $('#fto-src').text('quote not available (stale)'); } }
-        finally { spotBusy = false; setRefreshActivity('spot', false); }
+              if (s) showSpot(s); else { $('#fto-spot, #fto-chg').css('color', '#999'); $('#fto-src').text('quote not available (stale)'); } }
+        finally { spotBusy = false; }
     }
 
     function build() {
         panel = $(`
       <div id="fto-panel" style="position:fixed;left:16px;bottom:16px;z-index:99999;background:#fff;border:2px solid #1565c0;
-           border-radius:8px;padding:10px 12px;font:13px sans-serif;box-shadow:0 2px 10px rgba(0,0,0,.3);width:450px;max-width:calc(100vw - 32px);max-height:calc(100vh - 32px);overflow:auto;box-sizing:border-box">
-        <style>#fto-panel .fto-data-panel{border:1px solid #90a4ae;border-radius:6px;padding:6px;margin-bottom:8px}#fto-panel .fto-data-heading{display:flex;align-items:center;justify-content:space-between;font-weight:700;color:#1565c0;margin-bottom:4px}#fto-panel .fto-data-body{max-height:150px;overflow:auto;font-size:11px}#fto-panel .fto-data-table{width:100%;border-collapse:collapse}#fto-panel .fto-data-table th,#fto-panel .fto-data-table td{text-align:left;padding:4px;border-bottom:1px solid #e0e0e0;white-space:pre-line;overflow-wrap:anywhere}#fto-panel .fto-data-table th{background:#eceff1}</style>
-        <style>#fto-panel .fto-quote{display:flex;align-items:center;flex-wrap:wrap;gap:4px 6px}#fto-panel .fto-hilo{display:inline-flex;align-items:center;gap:3px}#fto-panel .fto-range-title{font-size:9px;font-weight:700;letter-spacing:.35px;color:#607d8b}#fto-panel .fto-range-item{display:inline-flex;align-items:center;gap:3px;padding:1px 5px;border:1px solid #dfe5e8;border-radius:10px;background:#f7f9fa;font-size:11px;line-height:16px}#fto-panel .fto-range-item span{font-size:9px;font-weight:700;color:#78909c}#fto-panel .fto-range-item b{font-size:11px;color:#37474f}#fto-panel #fto-high span,#fto-panel #fto-high b{color:#2e7d32}#fto-panel #fto-low span,#fto-panel #fto-low b{color:#c62828}</style>
-        <style>#fto-panel .fto-quote{display:flex;align-items:center;flex-wrap:wrap;gap:4px 6px}#fto-panel .fto-hilo{display:inline-flex;align-items:center;gap:3px}#fto-panel .fto-range-title{font-size:9px;font-weight:700;letter-spacing:.35px;color:#607d8b}#fto-panel .fto-range-item{display:inline-flex;align-items:center;gap:3px;padding:1px 5px;border:1px solid #dfe5e8;border-radius:10px;background:#f7f9fa;font-size:11px;line-height:16px}#fto-panel .fto-range-item span{font-size:9px;font-weight:700;color:#78909c}#fto-panel .fto-range-item b{font-size:11px;color:#37474f}#fto-panel #fto-high span,#fto-panel #fto-high b{color:#2e7d32}#fto-panel #fto-low span,#fto-panel #fto-low b{color:#c62828}#fto-panel .fto-refresh{padding:2px 6px;border:1px solid #b0bec5;border-radius:4px;background:#fff;color:#455a64;font:600 10px sans-serif;cursor:pointer}#fto-panel .fto-refresh-icon{display:inline-block}#fto-panel .fto-refresh.refreshing .fto-refresh-icon{animation:fto-spin .8s linear infinite}@keyframes fto-spin{to{transform:rotate(360deg)}}</style>
-        <style>#fto-panel .fto-hilo-row{display:flex;align-items:center;gap:5px;margin-top:3px}#fto-panel .fto-hilo-row .fto-range-title{width:38px}#fto-panel .fto-hilo-row .fto-range-item{min-width:68px}</style>
-        <style>#fto-panel .fto-combo{display:inline-flex;vertical-align:middle;align-items:center;border:1px solid #90caf9;border-radius:12px;background:#e3f2fd;overflow:hidden;transition:box-shadow .15s}#fto-panel .fto-combo:hover,#fto-panel .fto-combo:focus-within{box-shadow:0 0 0 2px rgba(21,101,192,.15)}#fto-panel .fto-combo input{width:26px;border:0;background:transparent;padding:2px 0 2px 9px;font:700 13px sans-serif;color:#0d47a1;outline:none}#fto-panel .fto-combo select{-webkit-appearance:none;appearance:none;width:22px;height:22px;border:0;border-left:1px solid #bbdefb;color:transparent;cursor:pointer;outline:none;background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20width%3D%2710%27%20height%3D%276%27%3E%3Cpath%20d%3D%27M0%200l5%206%205-6z%27%20fill%3D%27%231565c0%27/%3E%3C/svg%3E") no-repeat center/9px 6px}#fto-panel .fto-combo select option{color:#222;background:#fff}#fto-panel .fto-slbtn{margin-left:6px;padding:6px 14px;border-radius:4px;cursor:pointer;font:700 13px sans-serif;color:#fff;background:#c62828;border:0;transition:background .15s}#fto-panel .fto-slbtn:hover{background:#b71c1c}#fto-panel .fto-slbtn.armed{background:#7f0000;box-shadow:0 0 0 3px rgba(198,40,40,.35)}#fto-panel .fto-sep{border-top:1px solid #cfd8dc;margin:7px 0}#fto-panel .fto-q{margin:1px 0 4px 34px;font-size:13px;color:#555;min-height:16px}#fto-panel .fto-q b{color:#222}#fto-panel .fto-cv{color:#0d47a1}#fto-panel .fto-cash{background:#fffde7;padding:4px 8px}#fto-panel .fto-pl{border-top:3px solid #90a4ae;padding:7px 10px}#fto-panel .fto-b1{background:#e3f2fd}#fto-panel .fto-b2{background:#f3e5f5}#fto-panel .fto-sl{display:inline-block;width:44px}#fto-panel .fto-dc{display:inline-block;width:92px}#fto-panel .fto-num{font-size:13px;font-weight:700;background:#fff;border:1px solid #e0d9a8;border-radius:8px;padding:0 6px;display:inline-block;min-width:16px;text-align:center}#fto-panel .fto-plw{display:inline-block;min-width:30px;color:#1565c0}#fto-panel .fto-plan{font-size:12px;line-height:19px;border:1px solid #90a4ae;border-radius:6px;overflow:hidden}#fto-panel .fto-away{font:700 12px sans-serif;margin-bottom:3px}#fto-panel .fto-w{display:inline-block;width:30px}#fto-panel .fto-side{display:flex;align-items:stretch;border-radius:6px;padding:6px 6px 2px}#fto-panel .fto-pbox{border:1px solid #f3b5b0;background:#fff8f7}#fto-panel .fto-cbox{border:1px solid #a5d6a7;background:#f6fbf6}#fto-panel .fto-tall{display:flex;flex-direction:column;margin-right:6px}#fto-panel .fto-tall .fto-arr{flex:1;width:24px;height:auto;font-size:12px;line-height:12px;padding:0;border:1px solid #999;border-radius:3px;background:#f5f5f5;cursor:pointer}#fto-panel .fto-tall .fto-arr+.fto-arr{margin-top:2px}#fto-panel .fto-rows{flex:1}#fto-panel .fto-row{white-space:nowrap;display:flex;align-items:center;gap:4px}#fto-panel .fto-row>span{min-width:0;overflow:hidden;text-overflow:ellipsis}#fto-panel .fto-row>button{flex-shrink:0}#fto-panel .fto-sel{-webkit-appearance:none;appearance:none;font:700 13px sans-serif;padding:2px 20px 2px 9px;border-radius:12px;cursor:pointer;outline:none;background-repeat:no-repeat;background-position:right 7px center;background-size:9px 6px;transition:box-shadow .15s}#fto-panel .fto-sel:hover,#fto-panel .fto-sel:focus{box-shadow:0 0 0 2px rgba(0,0,0,.08)}#fto-panel #fto-psel,#fto-panel #fto-psel2{color:#c62828;background-color:#fdecea;border:1px solid #f3b5b0;background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20width%3D%2710%27%20height%3D%276%27%3E%3Cpath%20d%3D%27M0%200l5%206%205-6z%27%20fill%3D%27%23c62828%27/%3E%3C/svg%3E")}#fto-panel #fto-csel,#fto-panel #fto-csel2{color:#2e7d32;background-color:#e8f5e9;border:1px solid #a5d6a7;background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20width%3D%2710%27%20height%3D%276%27%3E%3Cpath%20d%3D%27M0%200l5%206%205-6z%27%20fill%3D%27%232e7d32%27/%3E%3C/svg%3E")}#fto-panel .fto-sel option{color:#222;background:#fff;font-weight:400}#fto-panel .fto-loop{margin-left:4px;padding:4px 7px;border-radius:4px;border:1px solid #90a4ae;background:#eceff1;color:#37474f;font:700 12px sans-serif;cursor:pointer;min-width:30px}#fto-panel .fto-loop.armed{background:#b71c1c;color:#fff;border-color:#b71c1c}#fto-panel .fto-away{cursor:pointer;user-select:none}#fto-panel .fto-away::after{content:' ▾';color:#777}#fto-panel .fto-side.collapsed .fto-away::after{content:' ▸'}#fto-panel .fto-side.collapsed .fto-tall,#fto-panel .fto-side.collapsed .fto-rows>:not(.fto-away){display:none}#fto-panel .fto-side.collapsed{padding-bottom:6px;opacity:.85}#fto-panel .fto-side.collapsed .fto-away{margin-bottom:0}#fto-panel .fto-reset{margin-left:8px;padding:0 7px;font:600 11px sans-serif;line-height:17px;border:1px solid #b0bec5;border-radius:9px;background:#fff;color:#455a64;cursor:pointer;vertical-align:1px}#fto-panel .fto-reset:hover{background:#eceff1}#fto-panel .fto-ud{display:inline-flex;flex-direction:column;vertical-align:middle;margin:0 3px}#fto-panel .fto-arr,#fto-panel .fto-carr,#fto-panel .fto-warr{padding:0 5px;font-size:8px;line-height:10px;height:12px;border:1px solid #999;border-radius:2px;background:#f5f5f5;cursor:pointer}#fto-panel .fto-ud button+button{margin-top:1px}</style>
-        <section class="fto-data-panel" aria-label="Order Status Panel">
-          <div class="fto-data-heading">Order Status Panel<button id="fto-orders-refresh" class="fto-refresh" type="button" title="Refresh Order Status"><span class="fto-refresh-icon">↻</span> <span class="fto-refresh-label">Refresh</span></button></div>
-          <div id="fto-orders-data" class="fto-data-body">Loading orders…</div>
-        </section>
-        <section class="fto-data-panel" aria-label="Position Panel">
-          <div class="fto-data-heading">Position Panel<button id="fto-positions-refresh" class="fto-refresh" type="button" title="Refresh positions"><span class="fto-refresh-icon">↻</span> <span class="fto-refresh-label">Refresh</span></button></div>
-          <div id="fto-positions-data" class="fto-data-body">Loading positions…</div>
-        </section>
-        <section aria-label="Place Order Panel">
-        <div style="font-weight:700;color:#1565c0">Place Order Panel</div>
+           border-radius:8px;padding:10px 12px;font:13px sans-serif;box-shadow:0 2px 10px rgba(0,0,0,.3);width:450px;box-sizing:border-box">
+        <style>#fto-panel .fto-combo{display:inline-flex;vertical-align:middle;align-items:center;border:1px solid #90caf9;border-radius:12px;background:#e3f2fd;overflow:hidden;transition:box-shadow .15s}#fto-panel .fto-combo:hover,#fto-panel .fto-combo:focus-within{box-shadow:0 0 0 2px rgba(21,101,192,.15)}#fto-panel .fto-combo input{width:26px;border:0;background:transparent;padding:2px 0 2px 9px;font:700 13px sans-serif;color:#0d47a1;outline:none}#fto-panel .fto-combo select{-webkit-appearance:none;appearance:none;width:22px;height:22px;border:0;border-left:1px solid #bbdefb;color:transparent;cursor:pointer;outline:none;background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20width%3D%2710%27%20height%3D%276%27%3E%3Cpath%20d%3D%27M0%200l5%206%205-6z%27%20fill%3D%27%231565c0%27/%3E%3C/svg%3E") no-repeat center/9px 6px}#fto-panel .fto-combo select option{color:#222;background:#fff}#fto-panel .fto-slbtn{margin-left:6px;padding:6px 14px;border-radius:4px;cursor:pointer;font:700 13px sans-serif;color:#fff;background:#c62828;border:0;transition:background .15s}#fto-panel .fto-slbtn:hover{background:#b71c1c}#fto-panel .fto-slbtn.armed{background:#7f0000;box-shadow:0 0 0 3px rgba(198,40,40,.35)}#fto-panel .fto-sep{border-top:1px solid #cfd8dc;margin:7px 0}#fto-panel .fto-q{margin:1px 0 4px 34px;font-size:13px;color:#555;min-height:16px}#fto-panel .fto-q b{color:#222}#fto-panel .fto-cv{color:#0d47a1}#fto-panel .fto-cash{background:#fffde7;padding:4px 8px}#fto-panel .fto-pl{border-top:3px solid #90a4ae;padding:7px 10px}#fto-panel .fto-b1{background:#e3f2fd}#fto-panel .fto-b2{background:#f3e5f5}#fto-panel .fto-sl{display:inline-block;width:44px}#fto-panel .fto-dc{display:inline-block;width:92px}#fto-panel .fto-num{font-size:13px;font-weight:700;background:#fff;border:1px solid #e0d9a8;border-radius:8px;padding:0 6px;display:inline-block;min-width:16px;text-align:center}#fto-panel .fto-plw{display:inline-block;min-width:30px;color:#1565c0}#fto-panel .fto-plan{font-size:12px;line-height:19px;border:1px solid #90a4ae;border-radius:6px;overflow:hidden}#fto-panel .fto-away{font:700 12px sans-serif;margin-bottom:3px}#fto-panel .fto-w{display:inline-block;width:30px}#fto-panel .fto-side{display:flex;align-items:stretch;border-radius:6px;padding:6px 6px 2px}#fto-panel .fto-pbox{border:1px solid #f3b5b0;background:#fff8f7}#fto-panel .fto-cbox{border:1px solid #a5d6a7;background:#f6fbf6}#fto-panel .fto-tall{display:flex;flex-direction:column;margin-right:6px}#fto-panel .fto-tall .fto-arr{flex:1;width:24px;height:auto;font-size:12px;line-height:12px;padding:0;border:1px solid #999;border-radius:3px;background:#f5f5f5;cursor:pointer}#fto-panel .fto-tall .fto-arr+.fto-arr{margin-top:2px}#fto-panel .fto-rows{flex:1}#fto-panel .fto-row{white-space:nowrap;display:flex;align-items:center;gap:4px}#fto-panel .fto-row>span{min-width:0;overflow:hidden;text-overflow:ellipsis}#fto-panel .fto-row>button{flex-shrink:0}#fto-panel .fto-sel{-webkit-appearance:none;appearance:none;font:700 13px sans-serif;padding:2px 20px 2px 9px;border-radius:12px;cursor:pointer;outline:none;background-repeat:no-repeat;background-position:right 7px center;background-size:9px 6px;transition:box-shadow .15s}#fto-panel .fto-sel:hover,#fto-panel .fto-sel:focus{box-shadow:0 0 0 2px rgba(0,0,0,.08)}#fto-panel #fto-psel,#fto-panel #fto-psel2{color:#c62828;background-color:#fdecea;border:1px solid #f3b5b0;background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20width%3D%2710%27%20height%3D%276%27%3E%3Cpath%20d%3D%27M0%200l5%206%205-6z%27%20fill%3D%27%23c62828%27/%3E%3C/svg%3E")}#fto-panel #fto-csel,#fto-panel #fto-csel2{color:#2e7d32;background-color:#e8f5e9;border:1px solid #a5d6a7;background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20width%3D%2710%27%20height%3D%276%27%3E%3Cpath%20d%3D%27M0%200l5%206%205-6z%27%20fill%3D%27%232e7d32%27/%3E%3C/svg%3E")}#fto-panel .fto-sel option{color:#222;background:#fff;font-weight:400}#fto-panel .fto-loop{margin-left:4px;padding:4px 7px;border-radius:4px;border:1px solid #90a4ae;background:#eceff1;color:#37474f;font:700 12px sans-serif;cursor:pointer;min-width:30px}#fto-panel .fto-loop.armed{background:#b71c1c;color:#fff;border-color:#b71c1c}#fto-panel .fto-away{cursor:pointer;user-select:none}#fto-panel .fto-away::after{content:' ▾';color:#777}#fto-panel .fto-side.collapsed .fto-away::after{content:' ▸'}#fto-panel .fto-side.collapsed .fto-tall,#fto-panel .fto-side.collapsed .fto-rows>:not(.fto-away){display:none}#fto-panel .fto-side.collapsed{padding-bottom:6px;opacity:.85}#fto-panel .fto-side.collapsed .fto-away{margin-bottom:0}#fto-panel .fto-reset{margin-left:8px;padding:0 7px;font:600 11px sans-serif;line-height:17px;border:1px solid #b0bec5;border-radius:9px;background:#fff;color:#455a64;cursor:pointer;vertical-align:1px}#fto-panel .fto-reset:hover{background:#eceff1}#fto-panel .fto-rowsep{border-top:1px dashed #cfa3a0;margin:2px 0 5px}#fto-panel .fto-cbox .fto-rowsep{border-top-color:#9ccc9f}#fto-panel .fto-ok{color:#fff;border:0;padding:4px 0;width:38px;border-radius:4px;cursor:pointer;font-weight:700;margin-left:4px}#fto-panel .fto-ud{display:inline-flex;flex-direction:column;vertical-align:middle;margin:0 3px}#fto-panel .fto-arr,#fto-panel .fto-carr,#fto-panel .fto-warr{padding:0 5px;font-size:8px;line-height:10px;height:12px;border:1px solid #999;border-radius:2px;background:#f5f5f5;cursor:pointer}#fto-panel .fto-ud button+button{margin-top:1px}</style>
+        <div style="font-weight:700;color:#1565c0">${ROOT} 0DTE credit spread</div>
         <div class="fto-sep"></div>
         <div id="fto-plan" class="fto-plan"><div class="fto-cash">Cash balance: loading…</div></div>
         <div class="fto-sep"></div>
-        <div class="fto-quote">
-             <span>SPX spot <b id="fto-spot" style="font-size:14px">…</b></span>
-             <b id="fto-chg" style="font-size:12px"></b>
-             <span id="fto-src" style="color:#777;font-size:11px;margin-left:auto">loading…</span>
-             <button id="fto-refresh" class="fto-refresh" type="button" aria-label="Refresh embedded sections" title="Refresh embedded sections now"><span class="fto-refresh-icon">↻</span> <span class="fto-refresh-label">Refresh</span></button>
-        </div>
-        <div id="fto-hilo" class="fto-hilo fto-hilo-row">
-             <span class="fto-range-title">TODAY</span>
-             <span id="fto-high" class="fto-range-item"><span>HIGH</span><b></b></span>
-             <span id="fto-low" class="fto-range-item"><span>LOW</span><b></b></span>
-        </div>
+        <div>SPX spot <b id="fto-spot" style="font-size:14px">…</b>
+             <b id="fto-chg" style="font-size:12px;margin-left:4px"></b>
+             <span id="fto-src" style="color:#777;font-size:11px">loading…</span></div>
         <div class="fto-sep"></div>
         <div style="white-space:nowrap">Contracts <span class="fto-combo"><input id="fto-qty" value="${DEFAULT_QTY}"><select id="fto-qtysel" title="pick contracts">${
                  qtyOptions(MAX_QTY)}</select></span>
@@ -1173,11 +1079,11 @@
             <div class="fto-away" title="click to open PUT" style="color:#c62828">PUT · <span id="fto-pa"></span><button class="fto-reset" data-side="P" title="Reset both PUT strikes to automatic">⟲ reset</button></div>
             <div class="fto-row fto-main"><b class="fto-w" style="color:#c62828"><span class="fto-wlbl">${WIDTH}</span>w</b>
                  <span id="fto-pk">sell <select id="fto-psel" class="fto-sel"></select> / buy <b id="fto-pl" style="color:#c62828"></b></span>
-                 <button class="fto-fill" data-side="P" data-w="main" title="F: fill the Firstrade form only (no Preview)" style="margin-left:auto;padding:4px 7px;border-radius:4px;border:1px solid #c62828;background:#fff;color:#c62828;font:700 12px sans-serif;cursor:pointer">F</button><button class="fto-place" data-side="P" data-w="main" title="P: fill, Preview and SEND this order in one click" style="margin-left:4px;padding:4px 7px;border-radius:4px;border:0;background:#7f0000;color:#fff;font:700 12px sans-serif;cursor:pointer">P</button><button class="fto-loop" data-side="P" data-w="main" title="Loop: Preview → you Send → if filled, next order; if pending, stop">↻</button></div>
+                 <button class="fto-fill" data-side="P" data-w="main" title="F: fill the Firstrade form only (no Preview)" style="margin-left:auto;padding:4px 7px;border-radius:4px;border:1px solid #c62828;background:#fff;color:#c62828;font:700 12px sans-serif;cursor:pointer">F</button><button id="fto-put" class="fto-ok" title="OK: fill the form and open Preview" style="background:#c62828">OK</button><button class="fto-place" data-side="P" data-w="main" title="P: fill, Preview and SEND this order in one click" style="margin-left:4px;padding:4px 7px;border-radius:4px;border:0;background:#7f0000;color:#fff;font:700 12px sans-serif;cursor:pointer">P</button><button class="fto-loop" data-side="P" data-w="main" title="Loop: Preview → you Send → if filled, next order; if pending, stop">↻</button></div>
             <div id="fto-pq" class="fto-q fto-main"></div>
             <div class="fto-rowsep fto-main"></div>
             <div class="fto-row"><b class="fto-w" style="color:#c62828">${WIDTH2}w</b> <span id="fto-pk2">sell <select id="fto-psel2" class="fto-sel"></select> / buy <b id="fto-pl2" style="color:#c62828"></b> <span id="fto-pa2" style="color:#777;font-size:11px"></span></span>
-                 <button class="fto-fill" data-side="P" data-w="2" title="F: fill the Firstrade form only (no Preview)" style="margin-left:auto;padding:4px 7px;border-radius:4px;border:1px solid #c62828;background:#fff;color:#c62828;font:700 12px sans-serif;cursor:pointer">F</button><button class="fto-place" data-side="P" data-w="2" title="P: fill, Preview and SEND this order in one click" style="margin-left:4px;padding:4px 7px;border-radius:4px;border:0;background:#7f0000;color:#fff;font:700 12px sans-serif;cursor:pointer">P</button><button class="fto-loop" data-side="P" data-w="2" title="Loop: Preview → you Send → if filled, next order; if pending, stop">↻</button><button class="fto-auto" data-side="P" title="Auto place: find the strike where the put spread credit is 0, go ${AUTO_PLACE_AWAY} strikes farther out, fill, Preview and SEND the order (one click)" style="margin-left:4px;padding:4px 6px;border-radius:4px;border:1px solid #c62828;background:#fff;color:#c62828;font:700 11px sans-serif;cursor:pointer">Auto</button></div>
+                 <button class="fto-fill" data-side="P" data-w="2" title="F: fill the Firstrade form only (no Preview)" style="margin-left:auto;padding:4px 7px;border-radius:4px;border:1px solid #c62828;background:#fff;color:#c62828;font:700 12px sans-serif;cursor:pointer">F</button><button id="fto-put2" class="fto-ok" title="OK: fill the form and open Preview" style="background:#c62828">OK</button><button class="fto-place" data-side="P" data-w="2" title="P: fill, Preview and SEND this order in one click" style="margin-left:4px;padding:4px 7px;border-radius:4px;border:0;background:#7f0000;color:#fff;font:700 12px sans-serif;cursor:pointer">P</button><button class="fto-loop" data-side="P" data-w="2" title="Loop: Preview → you Send → if filled, next order; if pending, stop">↻</button><button class="fto-auto" data-side="P" title="Auto place: find the strike where the put spread credit is 0, go ${AUTO_PLACE_AWAY} strikes farther out, fill, Preview and SEND the order (one click)" style="margin-left:4px;padding:4px 6px;border-radius:4px;border:1px solid #c62828;background:#fff;color:#c62828;font:700 11px sans-serif;cursor:pointer">Auto</button></div>
             <div id="fto-pq2" class="fto-q"></div>
           </div>
         </div>
@@ -1188,30 +1094,28 @@
             <div class="fto-away" title="click to open CALL" style="color:#2e7d32">CALL · <span id="fto-ca"></span><button class="fto-reset" data-side="C" title="Reset both CALL strikes to automatic">⟲ reset</button></div>
             <div class="fto-row fto-main"><b class="fto-w" style="color:#2e7d32"><span class="fto-wlbl">${WIDTH}</span>w</b>
                  <span id="fto-ck">sell <select id="fto-csel" class="fto-sel"></select> / buy <b id="fto-cl" style="color:#2e7d32"></b></span>
-                 <button class="fto-fill" data-side="C" data-w="main" title="F: fill the Firstrade form only (no Preview)" style="margin-left:auto;padding:4px 7px;border-radius:4px;border:1px solid #2e7d32;background:#fff;color:#2e7d32;font:700 12px sans-serif;cursor:pointer">F</button><button class="fto-place" data-side="C" data-w="main" title="P: fill, Preview and SEND this order in one click" style="margin-left:4px;padding:4px 7px;border-radius:4px;border:0;background:#1b5e20;color:#fff;font:700 12px sans-serif;cursor:pointer">P</button><button class="fto-loop" data-side="C" data-w="main" title="Loop: Preview → you Send → if filled, next order; if pending, stop">↻</button></div>
+                 <button class="fto-fill" data-side="C" data-w="main" title="F: fill the Firstrade form only (no Preview)" style="margin-left:auto;padding:4px 7px;border-radius:4px;border:1px solid #2e7d32;background:#fff;color:#2e7d32;font:700 12px sans-serif;cursor:pointer">F</button><button id="fto-call" class="fto-ok" title="OK: fill the form and open Preview" style="background:#2e7d32">OK</button><button class="fto-place" data-side="C" data-w="main" title="P: fill, Preview and SEND this order in one click" style="margin-left:4px;padding:4px 7px;border-radius:4px;border:0;background:#1b5e20;color:#fff;font:700 12px sans-serif;cursor:pointer">P</button><button class="fto-loop" data-side="C" data-w="main" title="Loop: Preview → you Send → if filled, next order; if pending, stop">↻</button></div>
             <div id="fto-cq" class="fto-q fto-main"></div>
             <div class="fto-rowsep fto-main"></div>
             <div class="fto-row"><b class="fto-w" style="color:#2e7d32">${WIDTH2}w</b> <span id="fto-ck2">sell <select id="fto-csel2" class="fto-sel"></select> / buy <b id="fto-cl2" style="color:#2e7d32"></b> <span id="fto-ca2" style="color:#777;font-size:11px"></span></span>
-                 <button class="fto-fill" data-side="C" data-w="2" title="F: fill the Firstrade form only (no Preview)" style="margin-left:auto;padding:4px 7px;border-radius:4px;border:1px solid #2e7d32;background:#fff;color:#2e7d32;font:700 12px sans-serif;cursor:pointer">F</button><button class="fto-place" data-side="C" data-w="2" title="P: fill, Preview and SEND this order in one click" style="margin-left:4px;padding:4px 7px;border-radius:4px;border:0;background:#1b5e20;color:#fff;font:700 12px sans-serif;cursor:pointer">P</button><button class="fto-loop" data-side="C" data-w="2" title="Loop: Preview → you Send → if filled, next order; if pending, stop">↻</button><button class="fto-auto" data-side="C" title="Auto place: find the strike where the call spread credit is 0, go ${AUTO_PLACE_AWAY} strikes farther out, fill, Preview and SEND the order (one click)" style="margin-left:4px;padding:4px 6px;border-radius:4px;border:1px solid #2e7d32;background:#fff;color:#2e7d32;font:700 11px sans-serif;cursor:pointer">Auto</button></div>
+                 <button class="fto-fill" data-side="C" data-w="2" title="F: fill the Firstrade form only (no Preview)" style="margin-left:auto;padding:4px 7px;border-radius:4px;border:1px solid #2e7d32;background:#fff;color:#2e7d32;font:700 12px sans-serif;cursor:pointer">F</button><button id="fto-call2" class="fto-ok" title="OK: fill the form and open Preview" style="background:#2e7d32">OK</button><button class="fto-place" data-side="C" data-w="2" title="P: fill, Preview and SEND this order in one click" style="margin-left:4px;padding:4px 7px;border-radius:4px;border:0;background:#1b5e20;color:#fff;font:700 12px sans-serif;cursor:pointer">P</button><button class="fto-loop" data-side="C" data-w="2" title="Loop: Preview → you Send → if filled, next order; if pending, stop">↻</button><button class="fto-auto" data-side="C" title="Auto place: find the strike where the call spread credit is 0, go ${AUTO_PLACE_AWAY} strikes farther out, fill, Preview and SEND the order (one click)" style="margin-left:4px;padding:4px 6px;border-radius:4px;border:1px solid #2e7d32;background:#fff;color:#2e7d32;font:700 11px sans-serif;cursor:pointer">Auto</button></div>
             <div id="fto-cq2" class="fto-q"></div>
           </div>
         </div>
-        <div style="margin-top:8px"><button id="fto-stop" class="fto-slbtn" title="Sends Buy Close STOP ${STOP_PRICE} DAY for every sold leg without a working stop (click twice to confirm)">SLOrder</button><button id="fto-stop-status" type="button" title="Read today's SPXW Buy Close stop orders without placing or changing orders" style="margin-left:6px;padding:6px 10px;border:1px solid #90a4ae;border-radius:4px;background:#fff;color:#455a64;font:600 12px sans-serif;cursor:pointer">SL order status</button></div>
-        <div id="fto-stop-status-result" role="status" style="display:none;margin-top:6px;font-size:12px;white-space:pre-line;overflow-wrap:anywhere"></div>
+        <div style="margin-top:8px"><button id="fto-stop" class="fto-slbtn" title="Sends Buy Close STOP ${STOP_PRICE} DAY for every sold leg without a working stop (click twice to confirm)">SLOrder</button></div>
         <div class="fto-sep"></div>
         <div id="fto-status" style="font-size:12px;min-height:16px"></div>
-        </section>
       </div>`).appendTo('body');
         if (!SHOW_MAIN) panel.find('.fto-main').hide();   // 10w only for now
         $('#fto-qtysel').on('change', function () { $('#fto-qty').val(this.value); });
-        $('#fto-refresh').on('click', () => {
-            Promise.all([refreshSpot(), refreshQuotes(), loadCash(), loadPositions(), loadOrderStatus()])
-                .catch(e => { log('manual refresh failed', e); status('✖ Refresh failed: ' + e.message, 'err'); });
-        });
-        $('#fto-orders-refresh').on('click', loadOrderStatus);
-        $('#fto-positions-refresh').on('click', () => loadPositions());
         $('#fto-credit').on('change', () => setTimeout(autoScan, 100));
         $('#fto-qty').on('input', function () { const v = parseInt(this.value, 10); if (v >= 1 && v <= qtyMax()) $('#fto-qtysel').val(String(v)); });
+        // OK = fill the form, then open Firstrade's Preview (you still click Send Order yourself)
+        const okClick = async (side, w) => { await fill(side, w); if (lastFill) { await waitIdle(); await preview(); } };
+        $('#fto-put').on('click', () => okClick('P'));
+        $('#fto-call').on('click', () => okClick('C'));
+        $('#fto-put2').on('click', () => okClick('P', WIDTH2));
+        $('#fto-call2').on('click', () => okClick('C', WIDTH2));
         $('#fto-panel').on('click', '.fto-fill', function () { fill($(this).data('side'), $(this).data('w') === 'main' ? width : WIDTH2); });
         $('#fto-panel').on('click', '.fto-loop', function () { loopClick(this); });
         $('#fto-panel').on('click', '.fto-auto', function () { autoPlace($(this).data('side')); });
@@ -1221,7 +1125,6 @@
         $('#fto-panel').on('click', '.fto-away', function () { openSide($(this).closest('.fto-side').data('x')); });
         openSide('P');
         $('#fto-stop').on('click', stopLoss);
-        $('#fto-stop-status').on('click', showStopOrderStatus);
         $('#fto-panel').on('click', '.fto-arr', function () { nudge($(this).data('side'), Number($(this).data('d'))); $('.fto-q').css('opacity', .4); refreshQuotes().then(() => $('.fto-q').css('opacity', 1)); });
         $('#fto-panel').on('click', '.fto-carr', function () {   // credit ±0.05 (min 0.05)
             const cur = Math.round((parseFloat($('#fto-credit').val()) || 0) * 100);
@@ -1250,9 +1153,9 @@
     }
     function toggle() {
         clearInterval(spotTimer); spotTimer = null; clearInterval(quoteTimer); quoteTimer = null; clearInterval(posTimer); posTimer = null; clearInterval(scanTimer); scanTimer = null;
-        if (onPanelPage()) {
-            if (!panel) build(); panel.show(); loadCash(); loadPositions(); loadOrderStatus();
-            posTimer = setInterval(() => { if (!document.hidden) { loadCash(); loadPositions(); loadOrderStatus(); } }, PLAN_MS);
+        if (onOptionPage()) {
+            if (!panel) build(); panel.show(); loadCash(); loadPositions();
+            posTimer = setInterval(() => { if (!document.hidden) { loadCash(); loadPositions(); } }, PLAN_MS);
             refreshSpot(); spotTimer = setInterval(refreshSpot, SPOT_MS);
             setTimeout(refreshQuotes, 800); quoteTimer = setInterval(refreshQuotes, QUOTE_MS);
             setTimeout(autoScan, 1500); scanTimer = setInterval(autoScan, AUTO_SCAN_S * 1000);
