@@ -116,3 +116,20 @@ Troubleshooting
                                       "Check for userscript updates", or reinstall from the link.
   - Changes to settings at the top of a .js file (e.g. SHORT_BID_ALERT) -> edit in the repo,
     push to master, then update as above on each PC.
+
+
+
+    ################
+
+
+
+
+for home page create a sperate js and stub script called ft_home_all
+
+it should have 3 panel
+
+1  order status panel
+2 position panel - same as position panel on position page but copy of
+3 place order panel - same panel as option page  but copy of
+
+dont change the current script create commit of js script and stub
