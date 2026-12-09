@@ -91,17 +91,18 @@
         setupRefresh(START_ON[go] || null);
 
         // 1) Extra tab opened by this script: open its page
+        if (go === 'home') return;
         if (go && EXTRA_TABS[go]) return clickMenu(EXTRA_TABS[go]);
 
         // 2) First page right after an FLogin login: open all tabs
         const flag = GM_getValue('ftGoBalances', 0);
         if (!flag || Date.now() - flag > 60000) return;
         GM_deleteValue('ftGoBalances');
-        // wanted order: Calendar | Google Finance | CNBC | Balances | blank | Order Status | Positions | Options
+        // wanted order: Calendar | Google Finance | CNBC | Home | Balances | blank | Order Status | Positions | Options
         // This tab is the leftmost one, so it turns into the first market tab at the end;
         // everything else opens to its right.
         const ft = k => MAIN + '?ftgo=' + k + '#/cgi-bin/home';
-        const urls = [...NEWS_TABS.slice(1),
+        const urls = [...NEWS_TABS.slice(1), ft('home'),
             ft('balances'), 'about:blank', ft('orders'), ft('positions'), ft('options')];
         // each new tab is inserted right after this tab, so open them in reverse.
         // Google Finance opens last and becomes the active (visible) tab.

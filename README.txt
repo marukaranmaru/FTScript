@@ -43,7 +43,7 @@ STEP 3 - Create the FLogin bookmark
 -----------------------------------
 Add a bookmark named  FLogin  with this URL:
      https://invest.firstrade.com/cgi-bin/login#autologin
-Clicking it logs in and opens the market tabs plus Balances, Order Status,
+Clicking it logs in and opens the market tabs plus Home, Balances, Order Status,
 Positions and Options.
 
 
