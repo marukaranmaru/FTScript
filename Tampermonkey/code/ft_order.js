@@ -283,9 +283,9 @@
             const et = etNow(), hm = et.getHours() * 100 + et.getMinutes();
             if (hm >= 1400) status('⚠ After 2:00 pm ET Firstrade blocks opening same-day options; preview will likely be rejected.', 'warn');
 
-            // fresh spot unless typed manually
-            const s = await getSpot(); if (!s) throw new Error('could not read SPX');
-            showSpot(s); const spot = s.spot;
+            // spot: the panel refreshes it every second, so use that (no lookup wait); fetch only if missing
+            let spot = curSpot;
+            if (!(spot > 1000)) { const s = await getSpot(); if (!s) throw new Error('could not read SPX'); showSpot(s); spot = s.spot; }
             const k = calc(side, spot, w), exp = todayET(), tag = side === 'P' ? 'PUT' : 'CALL';
             if (Math.abs(k.short - k.long) !== w) throw new Error('width check failed');
             const quotesP = Promise.all([optQuote(side, k.short), optQuote(side, k.long)]);   // sell-leg bid, buy-leg ask
@@ -294,7 +294,10 @@
 
             // 1) strategy = Spread, with an editable spread form (also after Firstrade's own Preview step)
             await ensureSpreadForm();
-            if (window.OPT && OPT.reset_order) OPT.reset_order('sp');
+            // clear the form only if it was already used (after Edit / an earlier fill); a fresh form is left
+            // as it is, so Put/Call isn't reset to Firstrade's default and then changed
+            if (window.OPT && OPT.reset_order && ($('#option_underlyingsymbol2').val() || $('#option_underlyingsymbol3').val()))
+                OPT.reset_order('sp');
 
             // 2)-8) fill the legs. Firstrade can still be redrawing the form (e.g. right after Edit),
             // so if anything didn't take, reset the form and fill it once more.
@@ -372,12 +375,16 @@
 
             // form is filled — nothing is sent (F stops here; OK goes on to Preview)
             lastFill = { want, sideId, side, k, qty, credit };
-            const [qs, ql] = await quotesP, nat = qs.bid - ql.ask;
             const over = limitCheck(side, w, qty);
-            status(`✔ Filled: SELL ${ROOT} ${k.short}${side} / BUY ${k.long}${side} x${qty} @ ${credit} cr.\n` +
+            status(`✔ Filled: SELL ${ROOT} ${k.short}${side} / BUY ${k.long}${side} x${qty} @ ${credit} cr. Click OK to fill and open Preview.` +
+                   (over ? '\n⚠ Over limit — Preview will be blocked: ' + over : ''), over ? 'err' : 'ok');
+            // bid/ask line added when the quotes arrive, without holding up the buttons
+            quotesP.then(([qs, ql]) => { if (lastFill && lastFill.k === k && $('#fto-status').text().startsWith('✔ Filled')) {
+                const nat = qs.bid - ql.ask;
+                status(`✔ Filled: SELL ${ROOT} ${k.short}${side} / BUY ${k.long}${side} x${qty} @ ${credit} cr.\n` +
                    `Sell ${k.short}${side} bid ${fmt(qs.bid)} · Buy ${k.long}${side} ask ${fmt(ql.ask)} → natural ${isNaN(nat) ? 'n/a' : (nat >= 0 ? 'credit ' : 'debit ') + Math.abs(nat).toFixed(2)}\n` +
                    `Form filled (nothing sent). Click OK to fill and open Preview.` + quoteWarn + (over ? '\n⚠ Over limit — Preview will be blocked: ' + over : ''),
-                   over ? 'err' : quoteWarn ? 'warn' : 'ok');
+                   over ? 'err' : quoteWarn ? 'warn' : 'ok'); } }).catch(() => {});
             log('filled', { side, ...k, exp, qty, credit, spot });
         } catch (e) {
             status('✖ ' + e.message, 'err'); log('ERROR', e);
