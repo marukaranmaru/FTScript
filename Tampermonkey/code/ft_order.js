@@ -756,6 +756,40 @@
     const QROWS = () => [['P', width, '#fto-pq'], ['P', WIDTH2, '#fto-pq2'], ['C', width, '#fto-cq'], ['C', WIDTH2, '#fto-cq2']]
         .filter(([, w, sel]) => SHOW_MAIN || sel.endsWith('2'));
     const activeRefreshes = new Map();
+    function renderDataTable(selector, headers, rows, emptyText) {
+        const target = $(selector).empty().css('color', '#333');
+        if (!rows.length) { target.text(emptyText); return; }
+        const table = $('<table class="fto-data-table"></table>');
+        const heading = $('<tr></tr>');
+        headers.forEach(header => heading.append($('<th></th>').text(header)));
+        table.append($('<thead></thead>').append(heading));
+        const body = $('<tbody></tbody>');
+        rows.forEach(cells => {
+            const row = $('<tr></tr>');
+            cells.forEach(cell => row.append($('<td></td>').text(cell)));
+            body.append(row);
+        });
+        target.append(table.append(body));
+    }
+    let ordersBusy = false;
+    async function loadOrderStatus() {
+        if (ordersBusy) return;
+        ordersBusy = true; setRefreshActivity('orders', true);
+        try {
+            const doc = await fetchDoc('/cgi-bin/orderstatus');
+            if (!doc.querySelector('#order_status')) throw new Error('Could not read Order Status (logged out?).');
+            const rows = [...doc.querySelectorAll('#order_status tbody tr[id]')].filter(row => row.querySelectorAll('td').length >= 9)
+                .map(row => {
+                    const cells = row.querySelectorAll('td');
+                    return [cellLines(cells[3]).join('\n'), cellLines(cells[1]).join('\n'),
+                            cellLines(cells[2]).join('\n'), txt(cells[4]), txt(cells[8])];
+                });
+            renderDataTable('#fto-orders-data', ['Symbol', 'Action', 'Qty', 'Type', 'Status'], rows, 'No orders found.');
+        } catch (e) {
+            log('order status refresh failed', e);
+            $('#fto-orders-data').text('Order Status unavailable: ' + e.message).css('color', '#b71c1c');
+        } finally { ordersBusy = false; setRefreshActivity('orders', false); }
+    }
     function setRefreshActivity(section, active) {
         const count = (activeRefreshes.get(section) || 0) + (active ? 1 : -1);
         if (count > 0) activeRefreshes.set(section, count); else activeRefreshes.delete(section);
@@ -764,6 +798,8 @@
             .attr({ 'aria-label': refreshing ? 'Refreshing embedded sections' : 'Refresh embedded sections',
                     title: refreshing ? 'Refreshing embedded sections' : 'Refresh embedded sections now' })
             .find('.fto-refresh-label').text(refreshing ? 'Refreshing…' : 'Refresh');
+        $(`#fto-${section}-refresh`).toggleClass('refreshing', count > 0)
+            .find('.fto-refresh-label').text(count > 0 ? 'Refreshing…' : 'Refresh');
     }
     async function refreshQuotes() {
         if (quoteBusy || document.hidden || !onOptionPage() || !(curSpot > 1000)) return;
@@ -812,8 +848,14 @@
             const html = await (await fetch('/cgi-bin/acctpositions', { credentials: 'same-origin', cache: 'no-store' })).text();
             const doc = new DOMParser().parseFromString(html, 'text/html');
             if (!doc.querySelector('.positions, #option_positiontable, tr.header_total')) {
-                log('positions page not recognised:', html.slice(0, 300)); risk = { P: NaN, C: NaN }; return plan();
+                log('positions page not recognised:', html.slice(0, 300)); risk = { P: NaN, C: NaN };
+                $('#fto-positions-data').text('Positions unavailable (logged out?).').css('color', '#b71c1c');
+                return plan();
             }
+            const positionRows = [...doc.querySelectorAll('tr')].filter(tr => tr.querySelector('td.streaming43'));
+            renderDataTable('#fto-positions-data', ['Symbol', 'Qty'], positionRows.map(tr => [
+                txt(tr.querySelector('td.streaming52 a') || tr.querySelector('td')), txt(tr.querySelector('td.streaming43'))
+            ]), 'No positions found.');
             const today = todayET(), rk = { P: 0, C: 0 }, q = { P: 0, C: 0 };
             [...doc.querySelectorAll('tr')].filter(tr => tr.querySelector('td.streaming43')).forEach(tr => {
                 const sym = ((tr.querySelector('td.streaming52 a') || tr.querySelector('td')).textContent || '').trim();
@@ -828,7 +870,10 @@
             });
             risk = { P: Math.max(0, rk.P), C: Math.max(0, rk.C) };
             unpaired = q;
-        } catch (e) { log('positions fetch failed', e); risk = { P: NaN, C: NaN }; }
+        } catch (e) {
+            log('positions fetch failed', e); risk = { P: NaN, C: NaN };
+            $('#fto-positions-data').text('Positions unavailable: ' + e.message).css('color', '#b71c1c');
+        }
         finally { posBusy = false; setRefreshActivity('positions', false); }
         plan();
     }
@@ -1086,11 +1131,21 @@
     function build() {
         panel = $(`
       <div id="fto-panel" style="position:fixed;left:16px;bottom:16px;z-index:99999;background:#fff;border:2px solid #1565c0;
-           border-radius:8px;padding:10px 12px;font:13px sans-serif;box-shadow:0 2px 10px rgba(0,0,0,.3);width:450px;box-sizing:border-box">
+           border-radius:8px;padding:10px 12px;font:13px sans-serif;box-shadow:0 2px 10px rgba(0,0,0,.3);width:450px;max-width:calc(100vw - 32px);max-height:calc(100vh - 32px);overflow:auto;box-sizing:border-box">
+        <style>#fto-panel .fto-data-panel{border:1px solid #90a4ae;border-radius:6px;padding:6px;margin-bottom:8px}#fto-panel .fto-data-heading{display:flex;align-items:center;justify-content:space-between;font-weight:700;color:#1565c0;margin-bottom:4px}#fto-panel .fto-data-body{max-height:150px;overflow:auto;font-size:11px}#fto-panel .fto-data-table{width:100%;border-collapse:collapse}#fto-panel .fto-data-table th,#fto-panel .fto-data-table td{text-align:left;padding:4px;border-bottom:1px solid #e0e0e0;white-space:pre-line;overflow-wrap:anywhere}#fto-panel .fto-data-table th{background:#eceff1}</style>
         <style>#fto-panel .fto-quote{display:flex;align-items:center;flex-wrap:wrap;gap:4px 6px}#fto-panel .fto-hilo{display:inline-flex;align-items:center;gap:3px}#fto-panel .fto-range-title{font-size:9px;font-weight:700;letter-spacing:.35px;color:#607d8b}#fto-panel .fto-range-item{display:inline-flex;align-items:center;gap:3px;padding:1px 5px;border:1px solid #dfe5e8;border-radius:10px;background:#f7f9fa;font-size:11px;line-height:16px}#fto-panel .fto-range-item span{font-size:9px;font-weight:700;color:#78909c}#fto-panel .fto-range-item b{font-size:11px;color:#37474f}#fto-panel #fto-high span,#fto-panel #fto-high b{color:#2e7d32}#fto-panel #fto-low span,#fto-panel #fto-low b{color:#c62828}</style>
         <style>#fto-panel .fto-quote{display:flex;align-items:center;flex-wrap:wrap;gap:4px 6px}#fto-panel .fto-hilo{display:inline-flex;align-items:center;gap:3px}#fto-panel .fto-range-title{font-size:9px;font-weight:700;letter-spacing:.35px;color:#607d8b}#fto-panel .fto-range-item{display:inline-flex;align-items:center;gap:3px;padding:1px 5px;border:1px solid #dfe5e8;border-radius:10px;background:#f7f9fa;font-size:11px;line-height:16px}#fto-panel .fto-range-item span{font-size:9px;font-weight:700;color:#78909c}#fto-panel .fto-range-item b{font-size:11px;color:#37474f}#fto-panel #fto-high span,#fto-panel #fto-high b{color:#2e7d32}#fto-panel #fto-low span,#fto-panel #fto-low b{color:#c62828}#fto-panel .fto-refresh{padding:2px 6px;border:1px solid #b0bec5;border-radius:4px;background:#fff;color:#455a64;font:600 10px sans-serif;cursor:pointer}#fto-panel .fto-refresh-icon{display:inline-block}#fto-panel .fto-refresh.refreshing .fto-refresh-icon{animation:fto-spin .8s linear infinite}@keyframes fto-spin{to{transform:rotate(360deg)}}</style>
         <style>#fto-panel .fto-hilo-row{display:flex;align-items:center;gap:5px;margin-top:3px}#fto-panel .fto-hilo-row .fto-range-title{width:38px}#fto-panel .fto-hilo-row .fto-range-item{min-width:68px}</style>
         <style>#fto-panel .fto-combo{display:inline-flex;vertical-align:middle;align-items:center;border:1px solid #90caf9;border-radius:12px;background:#e3f2fd;overflow:hidden;transition:box-shadow .15s}#fto-panel .fto-combo:hover,#fto-panel .fto-combo:focus-within{box-shadow:0 0 0 2px rgba(21,101,192,.15)}#fto-panel .fto-combo input{width:26px;border:0;background:transparent;padding:2px 0 2px 9px;font:700 13px sans-serif;color:#0d47a1;outline:none}#fto-panel .fto-combo select{-webkit-appearance:none;appearance:none;width:22px;height:22px;border:0;border-left:1px solid #bbdefb;color:transparent;cursor:pointer;outline:none;background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20width%3D%2710%27%20height%3D%276%27%3E%3Cpath%20d%3D%27M0%200l5%206%205-6z%27%20fill%3D%27%231565c0%27/%3E%3C/svg%3E") no-repeat center/9px 6px}#fto-panel .fto-combo select option{color:#222;background:#fff}#fto-panel .fto-slbtn{margin-left:6px;padding:6px 14px;border-radius:4px;cursor:pointer;font:700 13px sans-serif;color:#fff;background:#c62828;border:0;transition:background .15s}#fto-panel .fto-slbtn:hover{background:#b71c1c}#fto-panel .fto-slbtn.armed{background:#7f0000;box-shadow:0 0 0 3px rgba(198,40,40,.35)}#fto-panel .fto-sep{border-top:1px solid #cfd8dc;margin:7px 0}#fto-panel .fto-q{margin:1px 0 4px 34px;font-size:13px;color:#555;min-height:16px}#fto-panel .fto-q b{color:#222}#fto-panel .fto-cv{color:#0d47a1}#fto-panel .fto-cash{background:#fffde7;padding:4px 8px}#fto-panel .fto-pl{border-top:3px solid #90a4ae;padding:7px 10px}#fto-panel .fto-b1{background:#e3f2fd}#fto-panel .fto-b2{background:#f3e5f5}#fto-panel .fto-sl{display:inline-block;width:44px}#fto-panel .fto-dc{display:inline-block;width:92px}#fto-panel .fto-num{font-size:13px;font-weight:700;background:#fff;border:1px solid #e0d9a8;border-radius:8px;padding:0 6px;display:inline-block;min-width:16px;text-align:center}#fto-panel .fto-plw{display:inline-block;min-width:30px;color:#1565c0}#fto-panel .fto-plan{font-size:12px;line-height:19px;border:1px solid #90a4ae;border-radius:6px;overflow:hidden}#fto-panel .fto-away{font:700 12px sans-serif;margin-bottom:3px}#fto-panel .fto-w{display:inline-block;width:30px}#fto-panel .fto-side{display:flex;align-items:stretch;border-radius:6px;padding:6px 6px 2px}#fto-panel .fto-pbox{border:1px solid #f3b5b0;background:#fff8f7}#fto-panel .fto-cbox{border:1px solid #a5d6a7;background:#f6fbf6}#fto-panel .fto-tall{display:flex;flex-direction:column;margin-right:6px}#fto-panel .fto-tall .fto-arr{flex:1;width:24px;height:auto;font-size:12px;line-height:12px;padding:0;border:1px solid #999;border-radius:3px;background:#f5f5f5;cursor:pointer}#fto-panel .fto-tall .fto-arr+.fto-arr{margin-top:2px}#fto-panel .fto-rows{flex:1}#fto-panel .fto-row{white-space:nowrap;display:flex;align-items:center;gap:4px}#fto-panel .fto-row>span{min-width:0;overflow:hidden;text-overflow:ellipsis}#fto-panel .fto-row>button{flex-shrink:0}#fto-panel .fto-sel{-webkit-appearance:none;appearance:none;font:700 13px sans-serif;padding:2px 20px 2px 9px;border-radius:12px;cursor:pointer;outline:none;background-repeat:no-repeat;background-position:right 7px center;background-size:9px 6px;transition:box-shadow .15s}#fto-panel .fto-sel:hover,#fto-panel .fto-sel:focus{box-shadow:0 0 0 2px rgba(0,0,0,.08)}#fto-panel #fto-psel,#fto-panel #fto-psel2{color:#c62828;background-color:#fdecea;border:1px solid #f3b5b0;background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20width%3D%2710%27%20height%3D%276%27%3E%3Cpath%20d%3D%27M0%200l5%206%205-6z%27%20fill%3D%27%23c62828%27/%3E%3C/svg%3E")}#fto-panel #fto-csel,#fto-panel #fto-csel2{color:#2e7d32;background-color:#e8f5e9;border:1px solid #a5d6a7;background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20width%3D%2710%27%20height%3D%276%27%3E%3Cpath%20d%3D%27M0%200l5%206%205-6z%27%20fill%3D%27%232e7d32%27/%3E%3C/svg%3E")}#fto-panel .fto-sel option{color:#222;background:#fff;font-weight:400}#fto-panel .fto-loop{margin-left:4px;padding:4px 7px;border-radius:4px;border:1px solid #90a4ae;background:#eceff1;color:#37474f;font:700 12px sans-serif;cursor:pointer;min-width:30px}#fto-panel .fto-loop.armed{background:#b71c1c;color:#fff;border-color:#b71c1c}#fto-panel .fto-away{cursor:pointer;user-select:none}#fto-panel .fto-away::after{content:' ▾';color:#777}#fto-panel .fto-side.collapsed .fto-away::after{content:' ▸'}#fto-panel .fto-side.collapsed .fto-tall,#fto-panel .fto-side.collapsed .fto-rows>:not(.fto-away){display:none}#fto-panel .fto-side.collapsed{padding-bottom:6px;opacity:.85}#fto-panel .fto-side.collapsed .fto-away{margin-bottom:0}#fto-panel .fto-reset{margin-left:8px;padding:0 7px;font:600 11px sans-serif;line-height:17px;border:1px solid #b0bec5;border-radius:9px;background:#fff;color:#455a64;cursor:pointer;vertical-align:1px}#fto-panel .fto-reset:hover{background:#eceff1}#fto-panel .fto-ud{display:inline-flex;flex-direction:column;vertical-align:middle;margin:0 3px}#fto-panel .fto-arr,#fto-panel .fto-carr,#fto-panel .fto-warr{padding:0 5px;font-size:8px;line-height:10px;height:12px;border:1px solid #999;border-radius:2px;background:#f5f5f5;cursor:pointer}#fto-panel .fto-ud button+button{margin-top:1px}</style>
+        <section class="fto-data-panel" aria-label="Order Status Panel">
+          <div class="fto-data-heading">Order Status Panel<button id="fto-orders-refresh" class="fto-refresh" type="button" title="Refresh Order Status"><span class="fto-refresh-icon">↻</span> <span class="fto-refresh-label">Refresh</span></button></div>
+          <div id="fto-orders-data" class="fto-data-body">Loading orders…</div>
+        </section>
+        <section class="fto-data-panel" aria-label="Position Panel">
+          <div class="fto-data-heading">Position Panel<button id="fto-positions-refresh" class="fto-refresh" type="button" title="Refresh positions"><span class="fto-refresh-icon">↻</span> <span class="fto-refresh-label">Refresh</span></button></div>
+          <div id="fto-positions-data" class="fto-data-body">Loading positions…</div>
+        </section>
+        <section aria-label="Place Order Panel">
         <div style="font-weight:700;color:#1565c0">Place Order Panel</div>
         <div class="fto-sep"></div>
         <div id="fto-plan" class="fto-plan"><div class="fto-cash">Cash balance: loading…</div></div>
@@ -1144,13 +1199,16 @@
         <div id="fto-stop-status-result" role="status" style="display:none;margin-top:6px;font-size:12px;white-space:pre-line;overflow-wrap:anywhere"></div>
         <div class="fto-sep"></div>
         <div id="fto-status" style="font-size:12px;min-height:16px"></div>
+        </section>
       </div>`).appendTo('body');
         if (!SHOW_MAIN) panel.find('.fto-main').hide();   // 10w only for now
         $('#fto-qtysel').on('change', function () { $('#fto-qty').val(this.value); });
         $('#fto-refresh').on('click', () => {
-            Promise.all([refreshSpot(), refreshQuotes(), loadCash(), loadPositions()])
+            Promise.all([refreshSpot(), refreshQuotes(), loadCash(), loadPositions(), loadOrderStatus()])
                 .catch(e => { log('manual refresh failed', e); status('✖ Refresh failed: ' + e.message, 'err'); });
         });
+        $('#fto-orders-refresh').on('click', loadOrderStatus);
+        $('#fto-positions-refresh').on('click', () => loadPositions());
         $('#fto-credit').on('change', () => setTimeout(autoScan, 100));
         $('#fto-qty').on('input', function () { const v = parseInt(this.value, 10); if (v >= 1 && v <= qtyMax()) $('#fto-qtysel').val(String(v)); });
         $('#fto-panel').on('click', '.fto-fill', function () { fill($(this).data('side'), $(this).data('w') === 'main' ? width : WIDTH2); });
@@ -1192,8 +1250,8 @@
     function toggle() {
         clearInterval(spotTimer); spotTimer = null; clearInterval(quoteTimer); quoteTimer = null; clearInterval(posTimer); posTimer = null; clearInterval(scanTimer); scanTimer = null;
         if (onOptionPage()) {
-            if (!panel) build(); panel.show(); loadCash(); loadPositions();
-            posTimer = setInterval(() => { if (!document.hidden) { loadCash(); loadPositions(); } }, PLAN_MS);
+            if (!panel) build(); panel.show(); loadCash(); loadPositions(); loadOrderStatus();
+            posTimer = setInterval(() => { if (!document.hidden) { loadCash(); loadPositions(); loadOrderStatus(); } }, PLAN_MS);
             refreshSpot(); spotTimer = setInterval(refreshSpot, SPOT_MS);
             setTimeout(refreshQuotes, 800); quoteTimer = setInterval(refreshQuotes, QUOTE_MS);
             setTimeout(autoScan, 1500); scanTimer = setInterval(autoScan, AUTO_SCAN_S * 1000);
