@@ -68,7 +68,9 @@ STEP 5 - Check it works
 -----------------------
   - FLogin logs in and opens all tabs.
   - Positions and Order Status tabs show the Auto-refresh button (ON).
-  - The Options page shows the spread order panel (buttons at bottom-left).
+  - Home, Order Status, and Options show the Order Status, Position, and
+    Place Order panels at bottom-left, in that order, with live data.
+    Open Trading > Options before using the order placement controls.
     SPX spot shows today's change next to it, e.g. "6850.12 ▲ +12.34 (+0.18%)":
     green when SPX is up today, red when down, black when flat or unknown.
     For now the panel is 10-wide only: the 20w PUT/CALL rows are hidden

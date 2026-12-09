@@ -26,6 +26,7 @@
     const sleep = ms => new Promise(r => setTimeout(r, ms));
     const log = (...a) => console.log('FT Order:', ...a);
     const onOptionPage = () => location.hash.includes('option_order');
+    const onPanelPage = () => onOptionPage() || /^#\/cgi-bin\/(?:home|orderstatus)(?:[/?]|$)/.test(location.hash);
     const SPOT_MS = 1000;           // SPX spot refresh interval
     const QUOTE_MS = 1000;          // bid/ask refresh interval for the 4 spread rows
     const PLAN_MS = 1000;           // cash + positions refresh for the plan box
@@ -802,7 +803,7 @@
             .find('.fto-refresh-label').text(count > 0 ? 'Refreshing…' : 'Refresh');
     }
     async function refreshQuotes() {
-        if (quoteBusy || document.hidden || !onOptionPage() || !(curSpot > 1000)) return;
+        if (quoteBusy || document.hidden || !onPanelPage() || !(curSpot > 1000)) return;
         quoteBusy = true; setRefreshActivity('quotes', true);
         try {
             const spot = curSpot, need = {}, got = {};
@@ -970,7 +971,7 @@
     // then take the FARTHEST sell strike where (sell bid - buy ask) for the 20w spread >= Credit box (default 0.05)
     let scanBusy = false, scanTimer = null, scanNote = { P: '', C: '', P2: '', C2: '' };
     async function autoScan() {
-        if (scanBusy || document.hidden || !onOptionPage() || !(curSpot > 1000)) return;
+        if (scanBusy || document.hidden || !onPanelPage() || !(curSpot > 1000)) return;
         scanBusy = true;
         try {
             const spot = curSpot, target = parseFloat($('#fto-credit').val()) || 0.05;
@@ -1120,8 +1121,8 @@
         }
         $('.fto-wlbl').text(width);
     }
-    async function refreshSpot() {          // runs every SPOT_MS while the Options page is open
-        if (spotBusy || document.hidden || !onOptionPage()) return;
+    async function refreshSpot() {          // runs every SPOT_MS while a panel page is open
+        if (spotBusy || document.hidden || !onPanelPage()) return;
         spotBusy = true; setRefreshActivity('spot', true);
         try { const s = await getSpot();
               if (s) showSpot(s); else { $('#fto-spot, #fto-chg').css('color', '#999'); $('#fto-hilo').hide(); $('#fto-src').text('quote not available (stale)'); } }
@@ -1249,7 +1250,7 @@
     }
     function toggle() {
         clearInterval(spotTimer); spotTimer = null; clearInterval(quoteTimer); quoteTimer = null; clearInterval(posTimer); posTimer = null; clearInterval(scanTimer); scanTimer = null;
-        if (onOptionPage()) {
+        if (onPanelPage()) {
             if (!panel) build(); panel.show(); loadCash(); loadPositions(); loadOrderStatus();
             posTimer = setInterval(() => { if (!document.hidden) { loadCash(); loadPositions(); loadOrderStatus(); } }, PLAN_MS);
             refreshSpot(); spotTimer = setInterval(refreshSpot, SPOT_MS);
