@@ -884,7 +884,7 @@
         const c = { ok: '#1b5e20', err: '#b71c1c', warn: '#e65100' }[kind] || '#333';
         $('#fto-status').text(msg).css({ color: c, 'white-space': 'pre-line' });
     }
-    function setButtons(on) { $('#fto-put, #fto-call, #fto-put2, #fto-call2, #fto-stop, .fto-auto, .fto-fill, .fto-place').prop('disabled', !on).css('opacity', on ? 1 : 0.5); }
+    function setButtons(on) { $('#fto-stop, .fto-auto, .fto-fill, .fto-place').prop('disabled', !on).css('opacity', on ? 1 : 0.5); }
     function showSpot(s) {
         const first = !(curSpot > 1000);
         curSpot = s.spot;
