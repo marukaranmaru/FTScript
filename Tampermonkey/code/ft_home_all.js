@@ -22,7 +22,7 @@
 
     function main() {
     /* ================= SETTINGS ================= */
-    const BUILD = 17;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
+    const BUILD = 19;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
     const ROOT = 'SPXW';
     const DISTANCE = 50;        // short strike distance from SPX spot
     const WIDTH = 20;           // main spread width (long = short -/+ 20), changed with wide ▲▼
@@ -1045,7 +1045,7 @@
         $(`<div id="fth-dock" style="position:fixed;left:16px;right:16px;top:0;z-index:99999;
              max-height:100vh;overflow-y:auto;display:flex;flex-direction:column;gap:3px">
           <style>#fth-dock .fth-refresh{display:inline-block;margin-left:4px;color:#90a4ae;font-size:14px;line-height:1;vertical-align:middle}#fth-dock .fth-refresh.active{color:#1565c0;animation:fth-refresh-spin .6s linear infinite}@keyframes fth-refresh-spin{to{transform:rotate(360deg)}}@media (prefers-reduced-motion:reduce){#fth-dock .fth-refresh.active{animation:none;color:#1565c0}}</style>
-          <style>#fth-dock .fth-box{flex-shrink:0;background:#fff;border:2px solid #1565c0;border-radius:8px;padding:8px 12px;box-shadow:0 2px 10px rgba(0,0,0,.3);box-sizing:border-box;color:#222}#fth-dock .fth-h{font:700 13px sans-serif;color:#1565c0;margin-bottom:4px}#fth-dock .fth-list{font:12px Consolas,Menlo,monospace;white-space:pre;max-height:18vh;overflow:auto}#fth-dock .fth-legf{font:700 11px sans-serif;padding:0 6px;line-height:16px;border:1px solid #b71c1c;border-radius:3px;background:#fff;color:#b71c1c;cursor:pointer}#fth-dock .fth-legf.send{margin-left:3px;border:0;background:#7f0000;color:#fff}#fth-dock .fth-box.fth-rs{resize:vertical;overflow:auto;min-height:60px}#fth-dock .fth-box.fth-lbox.fth-sized{display:flex;flex-direction:column}#fth-dock .fth-box.fth-lbox.fth-sized>*{flex-shrink:0}#fth-dock .fth-box.fth-lbox.fth-sized>.fth-list{max-height:none!important;flex:1 1 auto;min-height:0}</style>
+          <style>#fth-dock .fth-box{flex-shrink:0;background:#fff;border:2px solid #1565c0;border-radius:8px;padding:8px 12px;box-shadow:0 2px 10px rgba(0,0,0,.3);box-sizing:border-box;color:#222}#fth-dock .fth-h{font:700 13px sans-serif;color:#1565c0;margin-bottom:4px}#fth-dock .fth-list{font:12px Consolas,Menlo,monospace;white-space:pre;max-height:18vh;overflow:auto}#fth-dock .fth-legf{font:700 11px sans-serif;padding:0 6px;line-height:16px;border:1px solid #b71c1c;border-radius:3px;background:#fff;color:#b71c1c;cursor:pointer}#fth-dock .fth-legf.send{margin-left:3px;border:0;background:#7f0000;color:#fff}#fth-dock .fth-box.fth-rs{resize:none;overflow:auto;min-height:60px}#fth-dock .fth-box.fth-lbox.fth-sized{display:flex;flex-direction:column}#fth-dock .fth-box.fth-lbox.fth-sized>*{flex-shrink:0}#fth-dock .fth-box.fth-lbox.fth-sized>.fth-list{max-height:none!important;flex:1 1 auto;min-height:0}</style>
           <style>
             /* Order Status + Positions: compact, columns packed together */
             #fth-dock .fth-lbox{padding:0 0 5px;border:1px solid #20528f;border-radius:6px}
@@ -1083,6 +1083,12 @@
             #fth-dock #fth-pos{max-height:45vh;font-size:14px}
             #fth-dock #fth-pos th{padding:5px 10px;font-size:13px}
             #fth-dock #fth-pos td{padding:3px 10px;line-height:17px}
+            /* drag anywhere along a panel's bottom edge to resize it, double-click it for the automatic height */
+            #fth-dock .fth-rs.fth-edge,#fth-dock .fth-rs.fth-edge *{cursor:ns-resize!important}
+            #fth-dock .fth-rs.fth-edge{border-bottom-color:#1565c0!important;box-shadow:0 3px 0 -1px rgba(21,101,192,.45)}
+            /* Place Order: same title bar as the other panels, the contents keep their old padding */
+            #fth-dock #fth-panel>:not(.fth-hd):not(style){margin-left:12px;margin-right:12px}
+            #fth-dock #fth-panel>#fth-plan{margin-top:7px}
             #fth-dock #fth-box-form{min-height:0}
             #fth-dock #fth-fview{font:13px/17px Lato,Arial,sans-serif;font-variant-numeric:tabular-nums;overflow-x:auto}
             #fth-dock #fth-fview table{width:100%}
@@ -1128,7 +1134,7 @@
             $('#fth-orders .fth-order-c.armed').removeClass('armed').text('C'); $('#fth-orders .fth-order-m.armed').removeClass('armed').text('M');
             if (editArm) editDisarm();
         });
-        $('#fth-slask').on('click', '.s', slFill).on('click', '.x', () => $('#fth-slask').hide()).on('keydown', '.p', e => { if (e.key === 'Enter') slFill(); });
+        $('#fth-slask').on('click', '.s', slFill).on('click', '.x', () => $('#fth-slask').hide()).on('keydown', '.p, .q', e => { if (e.key === 'Enter') slFill(); });
         $('#fth-oedit').on('click', '.s', editSave).on('click', '.x', () => { editDisarm(); $('#fth-oedit').hide(); $('#fth-omsg').hide(); })
             .on('input change', '.q, .t, .p', function () { editDisarm(); $('#fth-oedit .p').prop('disabled', $('#fth-oedit .t').val() === 'market'); });
         $('#fth-orders').on('click', '.fth-order-m', function () { marketClick(this.dataset.id, this.dataset.what); });
@@ -1153,7 +1159,7 @@
             try { localStorage.setItem(MIN_KEY, JSON.stringify(m)); } catch (err) {}
         });
     }
-    const RS_KEY = 'fthBoxH', RS_GRIP = 18;
+    const RS_KEY = 'fthBoxH';
     const rsLoad = () => { try { return JSON.parse(localStorage.getItem(RS_KEY) || '{}') || {}; } catch (e) { return {}; } };
     function rsApply(box, h) {
         if (h > 0) { box.style.height = h + 'px'; box.classList.add('fth-sized'); }
@@ -1166,17 +1172,29 @@
     }
     function setupResize() {
         const saved = rsLoad();
-        const onGrip = (box, e) => { const r = box.getBoundingClientRect(); return e.target === box && !box.classList.contains('fth-min') && r.right - e.clientX < RS_GRIP && r.bottom - e.clientY < RS_GRIP; };
         document.querySelectorAll('#fth-dock .fth-rs').forEach(box => {
             rsApply(box, saved[box.id]);
-            let dragging = false;
+            // the bottom edge: the last 8 px of the panel, its whole width (a scroll bar there still works)
+            const onEdge = e => { if (box.classList.contains('fth-min')) return false; const r = box.getBoundingClientRect();
+                return e.clientY > r.bottom - 8 && e.clientY <= r.bottom + 2 && e.clientX >= r.left && e.clientX <= r.right - (box.offsetWidth - box.clientWidth) - 2; };
+            let drag = null;
+            box.addEventListener('mousemove', e => { if (!drag) box.classList.toggle('fth-edge', onEdge(e)); });
+            box.addEventListener('mouseleave', () => { if (!drag) box.classList.remove('fth-edge'); });
             box.addEventListener('mousedown', e => {
-                if (!onGrip(box, e)) return;
-                if (!box.style.height) rsApply(box, box.offsetHeight);   // freeze the automatic height, then the drag changes it
-                dragging = resizing = true; placeFrames();
+                if (e.button !== 0 || !onEdge(e)) return;
+                e.preventDefault(); e.stopPropagation();
+                drag = { y: e.clientY, h: box.offsetHeight };
+                box.classList.add('fth-edge'); document.body.style.cursor = 'ns-resize';
+                resizing = true; placeFrames();
+            }, true);
+            window.addEventListener('mousemove', e => { if (drag) rsApply(box, Math.max(40, Math.round(drag.h + e.clientY - drag.y))); });
+            window.addEventListener('mouseup', () => {
+                if (!drag) return;
+                drag = null; box.classList.remove('fth-edge'); document.body.style.cursor = '';
+                resizing = false; rsSave(box); placeFrames();
             });
-            window.addEventListener('mouseup', () => { if (dragging) { dragging = resizing = false; rsSave(box); placeFrames(); } });
-            box.addEventListener('dblclick', e => { if (onGrip(box, e)) { rsApply(box, 0); rsSave(box); } });
+            box.addEventListener('dblclick', e => { if (onEdge(e)) { rsApply(box, 0); rsSave(box); placeFrames(); } }, true);
+
         });
     }
     // redraw only when something changed, so a click is never lost to the once-a-second refresh
@@ -1470,7 +1488,7 @@
                 const btn = (send, t, tip, red) => `<button class="fth-legf${red ? ' send' : ''}" data-send="${send}" data-sym="${esc(p.raw)}" data-qty="${-qn(p)}" title="${tip}">${t}</button>`;
                 html += `<tr class="${k}${g.shade}${li === 0 && gi > 0 ? ' gs' : ''}"><td>${esc(p.sym)}</td><td class="r"><b style="color:${qn(p) < 0 ? '#b71c1c' : '#1b5e20'}">${esc(p.qty)}</b></td>` +
                     `<td class="r" title="${esc(p.cost)}">${esc(cost2(p.cost))}</td><td class="r">${esc(p.bid)}</td><td class="r">${esc(p.ask)}</td><td class="r">${distCell(p, leg)}</td><td class="r"><b style="color:${plCol(p.pl)}">${esc(p.pl)}</b></td><td>` +
-                    (leg ? btn(0, 'SL $' + Number(STOP_PRICE), `Fill a Buy Close STOP ${STOP_PRICE} for this sold leg on the order form (not sent)`) +
+                    (leg ? btn(1, 'SL $' + Number(STOP_PRICE), `SENDS a Buy Close STOP ${STOP_PRICE} for this sold leg, in one click`, true) +
                            btn('ask', 'SL?', 'Asks for the stop price, then SENDS a Buy Close STOP for this sold leg') +
                            btn('cs', 'CS', 'Close Spread: fills an order closing both legs of this spread at a 0.05 debit (not sent)') +
                            btn('csm', 'CSM', 'Close Spread now: closes both legs of this spread and SENDS the order in one click. Debit = sold leg ask - bought leg bid + 0.10', true) : '') + '</td></tr>';
@@ -1584,14 +1602,16 @@
     // SL?: ask at what price to close the sold leg, then fill the stop and SEND it (Send button or Enter)
     function slAsk(d) {
         $('#fth-legmsg').hide();
-        $('#fth-slask').data({ sym: d.sym, qty: Number(d.qty) }).html(`<b>Stop loss</b> for ${esc(d.qty)}× ${esc(shortSym(d.sym))}: &nbsp;close at $ <input class="p" type="number" min="0.05" step="0.05" value="${STOP_PRICE}"> ` +
+        const max = Math.abs(Number(d.qty));
+        $('#fth-slask').data({ sym: d.sym, max }).html(`<b>Stop loss</b> ${esc(shortSym(d.sym))}: &nbsp;qty <input class="q" type="number" min="1" max="${max}" step="1" value="${max}"> close at $ <input class="p" type="number" min="0.05" step="0.05" value="${STOP_PRICE}"> ` +
             '<button type="button" class="s send">Send</button> <button type="button" class="x">✕</button>').show().find('.p').trigger('focus').trigger('select');
     }
     function slFill() {
-        const $a = $('#fth-slask'), p = Number($a.find('.p').val());
+        const $a = $('#fth-slask'), p = Number($a.find('.p').val()), q = Number($a.find('.q').val()), max = $a.data('max');
+        if (!(Number.isInteger(q) && q >= 1 && q <= max)) return legMsg('err', `✖ Quantity must be a whole number from 1 to ${max} (the sold contracts).`);
         if (!(p > 0 && Math.abs(p * 100 - Math.round(p * 100)) < 1e-6)) return legMsg('err', '✖ Enter a price like 1.00.');
         $a.hide();
-        legOrder($a.data('sym'), $a.data('qty'), true, p.toFixed(2));
+        legOrder($a.data('sym'), q, true, p.toFixed(2));
     }
     async function legOrder(raw, qty, send, price = STOP_PRICE) {
         if (busy || autoBusy || loop) return legMsg('err', '✖ Another order is in progress — try again when it finishes.');
@@ -1972,10 +1992,9 @@
 
     function build() {
         panel = $(`
-      <div id="fth-panel" class="fth-box fth-rs" style="font:13px sans-serif">
+      <div id="fth-panel" class="fth-box fth-rs fth-lbox" style="font:13px sans-serif">
         <style>#fth-panel .fth-combo{display:inline-flex;vertical-align:middle;align-items:center;border:1px solid #90caf9;border-radius:12px;background:#e3f2fd;overflow:hidden;transition:box-shadow .15s}#fth-panel .fth-combo:hover,#fth-panel .fth-combo:focus-within{box-shadow:0 0 0 2px rgba(21,101,192,.15)}#fth-panel .fth-combo input{width:26px;border:0;background:transparent;padding:2px 0 2px 9px;font:700 13px sans-serif;color:#0d47a1;outline:none}#fth-panel .fth-combo select{-webkit-appearance:none;appearance:none;width:22px;height:22px;border:0;border-left:1px solid #bbdefb;color:transparent;cursor:pointer;outline:none;background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20width%3D%2710%27%20height%3D%276%27%3E%3Cpath%20d%3D%27M0%200l5%206%205-6z%27%20fill%3D%27%231565c0%27/%3E%3C/svg%3E") no-repeat center/9px 6px}#fth-panel .fth-combo select option{color:#222;background:#fff}#fth-panel .fth-slbtn{margin-left:6px;padding:6px 14px;border-radius:4px;cursor:pointer;font:700 13px sans-serif;color:#fff;background:#c62828;border:0;transition:background .15s}#fth-panel .fth-slbtn:hover{background:#b71c1c}#fth-panel .fth-slbtn.armed{background:#7f0000;box-shadow:0 0 0 3px rgba(198,40,40,.35)}#fth-panel .fth-sep{border-top:1px solid #cfd8dc;margin:7px 0}#fth-panel .fth-q{margin:1px 0 4px 34px;font-size:13px;color:#555;min-height:16px}#fth-panel .fth-q b{color:#222}#fth-panel .fth-cv{color:#0d47a1}#fth-panel .fth-cash{background:#fffde7;padding:4px 8px}#fth-panel .fth-pl{border-top:3px solid #90a4ae;padding:7px 10px}#fth-panel .fth-b1{background:#e3f2fd}#fth-panel .fth-b2{background:#f3e5f5}#fth-panel .fth-sl{display:inline-block;width:44px}#fth-panel .fth-dc{display:inline-block;width:92px}#fth-panel .fth-num{font-size:13px;font-weight:700;background:#fff;border:1px solid #e0d9a8;border-radius:8px;padding:0 6px;display:inline-block;min-width:16px;text-align:center}#fth-panel .fth-plw{display:inline-block;min-width:30px;color:#1565c0}#fth-panel .fth-plan{font-size:12px;line-height:19px;border:1px solid #90a4ae;border-radius:6px;overflow:hidden}#fth-panel .fth-away{font:700 12px sans-serif;margin-bottom:3px}#fth-panel .fth-w{display:inline-block;width:30px}#fth-panel .fth-side{display:flex;align-items:stretch;border-radius:6px;padding:6px 6px 2px}#fth-panel .fth-pbox{border:1px solid #f3b5b0;background:#fff8f7}#fth-panel .fth-cbox{border:1px solid #a5d6a7;background:#f6fbf6}#fth-panel .fth-tall{display:flex;flex-direction:column;margin-right:6px}#fth-panel .fth-tall .fth-arr{flex:1;width:24px;height:auto;font-size:12px;line-height:12px;padding:0;border:1px solid #999;border-radius:3px;background:#f5f5f5;cursor:pointer}#fth-panel .fth-tall .fth-arr+.fth-arr{margin-top:2px}#fth-panel .fth-rows{flex:1}#fth-panel .fth-row{white-space:nowrap;display:flex;align-items:center;gap:4px}#fth-panel .fth-row>span{min-width:0;overflow:hidden;text-overflow:ellipsis}#fth-panel .fth-row>button{flex-shrink:0}#fth-panel .fth-sel{-webkit-appearance:none;appearance:none;font:700 13px sans-serif;padding:2px 20px 2px 9px;border-radius:12px;cursor:pointer;outline:none;background-repeat:no-repeat;background-position:right 7px center;background-size:9px 6px;transition:box-shadow .15s}#fth-panel .fth-sel:hover,#fth-panel .fth-sel:focus{box-shadow:0 0 0 2px rgba(0,0,0,.08)}#fth-panel #fth-psel,#fth-panel #fth-psel2{color:#c62828;background-color:#fdecea;border:1px solid #f3b5b0;background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20width%3D%2710%27%20height%3D%276%27%3E%3Cpath%20d%3D%27M0%200l5%206%205-6z%27%20fill%3D%27%23c62828%27/%3E%3C/svg%3E")}#fth-panel #fth-csel,#fth-panel #fth-csel2{color:#2e7d32;background-color:#e8f5e9;border:1px solid #a5d6a7;background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20width%3D%2710%27%20height%3D%276%27%3E%3Cpath%20d%3D%27M0%200l5%206%205-6z%27%20fill%3D%27%232e7d32%27/%3E%3C/svg%3E")}#fth-panel .fth-sel option{color:#222;background:#fff;font-weight:400}#fth-panel .fth-loop{margin-left:4px;padding:4px 7px;border-radius:4px;border:1px solid #90a4ae;background:#eceff1;color:#37474f;font:700 12px sans-serif;cursor:pointer;min-width:30px}#fth-panel .fth-loop.armed{background:#b71c1c;color:#fff;border-color:#b71c1c}#fth-panel .fth-away{cursor:pointer;user-select:none}#fth-panel .fth-away::after{content:' ▾';color:#777}#fth-panel .fth-side.collapsed .fth-away::after{content:' ▸'}#fth-panel .fth-side.collapsed .fth-tall,#fth-panel .fth-side.collapsed .fth-rows>:not(.fth-away){display:none}#fth-panel .fth-side.collapsed{padding-bottom:6px;opacity:.85}#fth-panel .fth-side.collapsed .fth-away{margin-bottom:0}#fth-panel .fth-reset{margin-left:8px;padding:0 7px;font:600 11px sans-serif;line-height:17px;border:1px solid #b0bec5;border-radius:9px;background:#fff;color:#455a64;cursor:pointer;vertical-align:1px}#fth-panel .fth-reset:hover{background:#eceff1}#fth-panel .fth-rowsep{border-top:1px dashed #cfa3a0;margin:2px 0 5px}#fth-panel .fth-cbox .fth-rowsep{border-top-color:#9ccc9f}#fth-panel .fth-ok{color:#fff;border:0;padding:4px 0;width:38px;border-radius:4px;cursor:pointer;font-weight:700;margin-left:4px}#fth-panel .fth-ud{display:inline-flex;flex-direction:column;vertical-align:middle;margin:0 3px}#fth-panel .fth-arr,#fth-panel .fth-carr,#fth-panel .fth-warr{padding:0 5px;font-size:8px;line-height:10px;height:12px;border:1px solid #999;border-radius:2px;background:#f5f5f5;cursor:pointer}#fth-panel .fth-ud button+button{margin-top:1px}</style>
-        <div class="fth-hd" style="font-weight:700;color:#1565c0">Place Order <span id="fth-place-refresh" class="fth-refresh" role="img" aria-label="Place Order idle" title="Place Order idle">↻</span> <button id="fth-form" title="Show / hide the Firstrade order form" style="float:right;font:600 11px sans-serif;cursor:pointer">Form</button></div>
-        <div class="fth-sep"></div>
+        <div class="fth-h fth-hd">Place Order <span id="fth-place-refresh" class="fth-refresh" role="img" aria-label="Place Order idle" title="Place Order idle">↻</span> <button id="fth-form" title="Show / hide the Firstrade order form" style="float:right;height:16px;padding:0 8px;border:1px solid #90a4ae;border-radius:3px;background:#fff;color:#37474f;font:700 11px/14px sans-serif;cursor:pointer">Form</button></div>
         <div id="fth-plan" class="fth-plan"><div class="fth-cash">Cash balance: loading…</div></div>
         <div class="fth-sep"></div>
         <div style="white-space:nowrap">Contracts <span class="fth-combo"><input id="fth-qty" value="${DEFAULT_QTY}"><select id="fth-qtysel" title="pick contracts">${
