@@ -22,7 +22,7 @@
 
     function main() {
     /* ================= SETTINGS ================= */
-    const BUILD = 24;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
+    const BUILD = 25;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
     const ROOT = 'SPXW';
     const DISTANCE = 50;        // short strike distance from SPX spot
     const WIDTH = 20;           // main spread width (long = short -/+ 20), changed with wide ▲▼
@@ -1522,7 +1522,9 @@
     // CS: fill an order that closes both legs of the spread at a CS_DEBIT net debit, not sent.
     // CSM: the same at (sold leg ask - bought leg bid + CSM_EXTRA), and SEND it.
     const CS_DEBIT = 0.05, CSM_EXTRA = 0.10;
-    const CLOSE_SELS = { buy: 2, sell: 3 };              // leg 1 of the form = Buy Close the sold option, leg 2 = Sell Close the bought one
+    // Firstrade's spread form: leg 1 offers only Buy Open / Sell Close, leg 2 only Sell Open / Buy Close.
+    // So to close: leg 1 = Sell Close the bought option, leg 2 = Buy Close the sold one.
+    const CLOSE_SELS = { buy: 3, sell: 2 };
     function checkCloseSpread(c) {
         if (F$('#opt_choice').val() !== 'SP') throw new Error('not on the Spread form');
         for (const [n, K, tx] of [[CLOSE_SELS.buy, c.short, c.txB], [CLOSE_SELS.sell, c.long, c.txS]]) {
