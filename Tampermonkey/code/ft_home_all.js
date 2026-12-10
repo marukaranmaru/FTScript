@@ -992,17 +992,19 @@
             for (const tr of doc.querySelectorAll('#order_status tbody tr[id]')) {
                 const td = tr.querySelectorAll('td');
                 if (td.length < 9) continue;
-                const time = (orderText(cellLines(td[0])[0]).split(' ')[1] || ''), tx = cellLines(td[1]).map(orderText),
+                const dateTime = cellLines(td[0]).map(orderText).filter(Boolean).join(' '), tx = cellLines(td[1]).map(orderText),
                       qty = cellLines(td[2]).map(orderText), sym = cellLines(td[3]).map(orderText).map(shortSym);
                 const type = orderText(cellLines(td[4])[0]), price = orderText(cellLines(td[5])[0]), dur = orderText(cellLines(td[6])[0]);
+                const instruction = cellLines(td[7]).map(orderText).filter(Boolean).join(' / ');
                 const divs = [...td[8].querySelectorAll('div')].map(txt).filter(Boolean), st = divs.length ? divs : [txt(td[8])];
                 const all = st.filter(Boolean).join(' / ') || 'Status unavailable';
                 const col = /cancel|reject|expire/i.test(all) ? '#777' : /partial/i.test(all) ? '#e65100' : /bought|sold|filled/i.test(all) ? '#1b5e20' : '#0d47a1';
-                const legs = tx.map((t, i) => [t, qty[i] || '', sym[i] || sym[0] || ''].filter(Boolean).map(esc).join(' ')).join(' / ');
-                rows += `<tr><td>${esc(time)}</td><td>${legs}</td><td>${esc(type)}</td><td>${esc(price)}</td>` +
-                    `<td>${esc(dur)}</td><td><b style="color:${col}">${esc(all)}</b></td></tr>`;
+                const joined = values => esc(values.filter(Boolean).join(' / '));
+                rows += `<tr><td>${esc(dateTime)}</td><td>${joined(tx)}</td><td>${joined(qty)}</td><td>${joined(sym)}</td>` +
+                    `<td>${esc(type)}</td><td>${esc(price)}</td><td>${esc(dur)}</td><td>${esc(instruction)}</td>` +
+                    `<td><b style="color:${col}">${esc(all)}</b></td></tr>`;
             }
-            setList('#fth-orders', rows ? `<table><thead><tr><th>Time</th><th>Legs</th><th>Type</th><th>Price</th><th>Duration</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table>` : 'No orders.');
+            setList('#fth-orders', rows ? `<table><thead><tr><th>Date/Time</th><th>Transaction</th><th>Quantity</th><th>Symbol</th><th>Type</th><th>Price</th><th>Duration</th><th>Instr.</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table>` : 'No orders.');
             $('#fth-otime').text(clock());
         } catch (e) { setList('#fth-orders', `<span style="color:#b71c1c">✖ ${esc(e.message)}</span>`); log('orders', e); }
         finally { ordersBusy = false; refreshActivity('orders', false); }
