@@ -22,7 +22,7 @@
 
     function main() {
     /* ================= SETTINGS ================= */
-    const BUILD = 6;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
+    const BUILD = 7;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
     const ROOT = 'SPXW';
     const DISTANCE = 50;        // short strike distance from SPX spot
     const WIDTH = 20;           // main spread width (long = short -/+ 20), changed with wide ▲▼
@@ -983,6 +983,13 @@
             #fth-dock #fth-pos{max-height:45vh;font-size:14px}
             #fth-dock #fth-pos th{padding:5px 10px;font-size:13px}
             #fth-dock #fth-pos td{padding:3px 10px;line-height:17px}
+            /* click a panel's title bar to fold / unfold it */
+            #fth-dock .fth-hd{cursor:pointer;user-select:none}
+            #fth-dock .fth-hd::before{content:'▾';display:inline-block;width:14px}
+            #fth-dock .fth-min>.fth-hd::before{content:'▸'}
+            #fth-dock .fth-box.fth-min{height:auto!important;min-height:0!important;resize:none;overflow:hidden}
+            #fth-dock .fth-box.fth-lbox.fth-min{padding-bottom:0}
+            #fth-dock .fth-box.fth-min>:not(.fth-hd):not(style){display:none!important}
             #fth-dock .fth-spotline{padding:4px 10px;font:13px/20px Lato,Arial,sans-serif}
             #fth-dock #fth-pos tr.gs td{border-top:1px solid #90a4ae}
             #fth-dock #fth-pos .fth-legf{font-size:11px;line-height:16px;padding:0 8px}
@@ -990,8 +997,8 @@
             #fth-dock #fth-omsg{display:none;white-space:pre-line;padding:2px 6px 0;font:600 12px sans-serif}
             #fth-dock #fth-legmsg{white-space:pre-line;border-top:1px solid #cfd8dc;margin-top:2px;padding:2px 6px 0;font:600 12px sans-serif}
           </style>
-          <div id="fth-box-orders" class="fth-box fth-rs fth-lbox"><div class="fth-h">Order Status <b id="fth-build" title="Build number: goes up by 1 with every change" style="background:#16406f;color:#fff;border-radius:3px;padding:0 5px">#${BUILD}</b> · <span id="fth-otime">loading…</span> <span id="fth-orders-refresh" class="fth-refresh" role="img" aria-label="Order Status idle" title="Order Status idle">↻</span></div><div id="fth-orders" class="fth-list" style="max-height:9vh"></div><div id="fth-omsg"></div></div>
-          <div id="fth-box-pos" class="fth-box fth-rs fth-lbox"><div class="fth-h">Positions · <span id="fth-ptime">loading…</span> <span id="fth-positions-refresh" class="fth-refresh" role="img" aria-label="Positions idle" title="Positions idle">↻</span></div><div class="fth-spotline">SPX spot <b id="fth-spot" style="font-size:16px">…</b>
+          <div id="fth-box-orders" class="fth-box fth-rs fth-lbox"><div class="fth-h fth-hd">Order Status <b id="fth-build" title="Build number: goes up by 1 with every change" style="background:#16406f;color:#fff;border-radius:3px;padding:0 5px">#${BUILD}</b> · <span id="fth-otime">loading…</span> <span id="fth-orders-refresh" class="fth-refresh" role="img" aria-label="Order Status idle" title="Order Status idle">↻</span></div><div id="fth-orders" class="fth-list" style="max-height:9vh"></div><div id="fth-omsg"></div></div>
+          <div id="fth-box-pos" class="fth-box fth-rs fth-lbox"><div class="fth-h fth-hd">Positions · <span id="fth-ptime">loading…</span> <span id="fth-positions-refresh" class="fth-refresh" role="img" aria-label="Positions idle" title="Positions idle">↻</span></div><div class="fth-spotline">SPX spot <b id="fth-spot" style="font-size:16px">…</b>
                <b id="fth-chg" style="font-size:13px;margin-left:4px"></b> <span id="fth-src" style="color:#777;font-size:11px">loading…</span></div><div id="fth-pos" class="fth-list"></div>
             <div id="fth-legmsg" style="display:none"></div></div>
         </div>`).appendTo('body');
@@ -1005,6 +1012,21 @@
     }
     /* ---------- vertical resize of the three panels: drag the bottom-right corner; double-click it to reset ----------
        Until you drag, each panel keeps its automatic height. Heights are remembered in localStorage. */
+    // fold / unfold a panel by clicking its title bar; remembered in localStorage
+    const MIN_KEY = 'fthMin';
+    const minLoad = () => { try { return JSON.parse(localStorage.getItem(MIN_KEY) || '{}') || {}; } catch (e) { return {}; } };
+    function setupCollapse() {
+        const saved = minLoad();
+        $('#fth-dock .fth-box').each(function () { $(this).toggleClass('fth-min', !!saved[this.id]); });
+        $('#fth-dock .fth-hd').attr('title', 'Click to fold / unfold this panel');
+        $('#fth-dock').on('click', '.fth-hd', function (e) {
+            if ($(e.target).closest('button').length) return;        // the Form button
+            const box = this.parentElement, m = minLoad(), on = !box.classList.contains('fth-min');
+            box.classList.toggle('fth-min', on);
+            if (on) m[box.id] = 1; else delete m[box.id];
+            try { localStorage.setItem(MIN_KEY, JSON.stringify(m)); } catch (err) {}
+        });
+    }
     const RS_KEY = 'fthBoxH', RS_GRIP = 18;
     const rsLoad = () => { try { return JSON.parse(localStorage.getItem(RS_KEY) || '{}') || {}; } catch (e) { return {}; } };
     function rsApply(box, h) {
@@ -1018,7 +1040,7 @@
     }
     function setupResize() {
         const saved = rsLoad();
-        const onGrip = (box, e) => { const r = box.getBoundingClientRect(); return e.target === box && r.right - e.clientX < RS_GRIP && r.bottom - e.clientY < RS_GRIP; };
+        const onGrip = (box, e) => { const r = box.getBoundingClientRect(); return e.target === box && !box.classList.contains('fth-min') && r.right - e.clientX < RS_GRIP && r.bottom - e.clientY < RS_GRIP; };
         document.querySelectorAll('#fth-dock .fth-rs').forEach(box => {
             rsApply(box, saved[box.id]);
             let dragging = false;
@@ -1425,7 +1447,7 @@
         panel = $(`
       <div id="fth-panel" class="fth-box fth-rs" style="font:13px sans-serif">
         <style>#fth-panel .fth-combo{display:inline-flex;vertical-align:middle;align-items:center;border:1px solid #90caf9;border-radius:12px;background:#e3f2fd;overflow:hidden;transition:box-shadow .15s}#fth-panel .fth-combo:hover,#fth-panel .fth-combo:focus-within{box-shadow:0 0 0 2px rgba(21,101,192,.15)}#fth-panel .fth-combo input{width:26px;border:0;background:transparent;padding:2px 0 2px 9px;font:700 13px sans-serif;color:#0d47a1;outline:none}#fth-panel .fth-combo select{-webkit-appearance:none;appearance:none;width:22px;height:22px;border:0;border-left:1px solid #bbdefb;color:transparent;cursor:pointer;outline:none;background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20width%3D%2710%27%20height%3D%276%27%3E%3Cpath%20d%3D%27M0%200l5%206%205-6z%27%20fill%3D%27%231565c0%27/%3E%3C/svg%3E") no-repeat center/9px 6px}#fth-panel .fth-combo select option{color:#222;background:#fff}#fth-panel .fth-slbtn{margin-left:6px;padding:6px 14px;border-radius:4px;cursor:pointer;font:700 13px sans-serif;color:#fff;background:#c62828;border:0;transition:background .15s}#fth-panel .fth-slbtn:hover{background:#b71c1c}#fth-panel .fth-slbtn.armed{background:#7f0000;box-shadow:0 0 0 3px rgba(198,40,40,.35)}#fth-panel .fth-sep{border-top:1px solid #cfd8dc;margin:7px 0}#fth-panel .fth-q{margin:1px 0 4px 34px;font-size:13px;color:#555;min-height:16px}#fth-panel .fth-q b{color:#222}#fth-panel .fth-cv{color:#0d47a1}#fth-panel .fth-cash{background:#fffde7;padding:4px 8px}#fth-panel .fth-pl{border-top:3px solid #90a4ae;padding:7px 10px}#fth-panel .fth-b1{background:#e3f2fd}#fth-panel .fth-b2{background:#f3e5f5}#fth-panel .fth-sl{display:inline-block;width:44px}#fth-panel .fth-dc{display:inline-block;width:92px}#fth-panel .fth-num{font-size:13px;font-weight:700;background:#fff;border:1px solid #e0d9a8;border-radius:8px;padding:0 6px;display:inline-block;min-width:16px;text-align:center}#fth-panel .fth-plw{display:inline-block;min-width:30px;color:#1565c0}#fth-panel .fth-plan{font-size:12px;line-height:19px;border:1px solid #90a4ae;border-radius:6px;overflow:hidden}#fth-panel .fth-away{font:700 12px sans-serif;margin-bottom:3px}#fth-panel .fth-w{display:inline-block;width:30px}#fth-panel .fth-side{display:flex;align-items:stretch;border-radius:6px;padding:6px 6px 2px}#fth-panel .fth-pbox{border:1px solid #f3b5b0;background:#fff8f7}#fth-panel .fth-cbox{border:1px solid #a5d6a7;background:#f6fbf6}#fth-panel .fth-tall{display:flex;flex-direction:column;margin-right:6px}#fth-panel .fth-tall .fth-arr{flex:1;width:24px;height:auto;font-size:12px;line-height:12px;padding:0;border:1px solid #999;border-radius:3px;background:#f5f5f5;cursor:pointer}#fth-panel .fth-tall .fth-arr+.fth-arr{margin-top:2px}#fth-panel .fth-rows{flex:1}#fth-panel .fth-row{white-space:nowrap;display:flex;align-items:center;gap:4px}#fth-panel .fth-row>span{min-width:0;overflow:hidden;text-overflow:ellipsis}#fth-panel .fth-row>button{flex-shrink:0}#fth-panel .fth-sel{-webkit-appearance:none;appearance:none;font:700 13px sans-serif;padding:2px 20px 2px 9px;border-radius:12px;cursor:pointer;outline:none;background-repeat:no-repeat;background-position:right 7px center;background-size:9px 6px;transition:box-shadow .15s}#fth-panel .fth-sel:hover,#fth-panel .fth-sel:focus{box-shadow:0 0 0 2px rgba(0,0,0,.08)}#fth-panel #fth-psel,#fth-panel #fth-psel2{color:#c62828;background-color:#fdecea;border:1px solid #f3b5b0;background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20width%3D%2710%27%20height%3D%276%27%3E%3Cpath%20d%3D%27M0%200l5%206%205-6z%27%20fill%3D%27%23c62828%27/%3E%3C/svg%3E")}#fth-panel #fth-csel,#fth-panel #fth-csel2{color:#2e7d32;background-color:#e8f5e9;border:1px solid #a5d6a7;background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20width%3D%2710%27%20height%3D%276%27%3E%3Cpath%20d%3D%27M0%200l5%206%205-6z%27%20fill%3D%27%232e7d32%27/%3E%3C/svg%3E")}#fth-panel .fth-sel option{color:#222;background:#fff;font-weight:400}#fth-panel .fth-loop{margin-left:4px;padding:4px 7px;border-radius:4px;border:1px solid #90a4ae;background:#eceff1;color:#37474f;font:700 12px sans-serif;cursor:pointer;min-width:30px}#fth-panel .fth-loop.armed{background:#b71c1c;color:#fff;border-color:#b71c1c}#fth-panel .fth-away{cursor:pointer;user-select:none}#fth-panel .fth-away::after{content:' ▾';color:#777}#fth-panel .fth-side.collapsed .fth-away::after{content:' ▸'}#fth-panel .fth-side.collapsed .fth-tall,#fth-panel .fth-side.collapsed .fth-rows>:not(.fth-away){display:none}#fth-panel .fth-side.collapsed{padding-bottom:6px;opacity:.85}#fth-panel .fth-side.collapsed .fth-away{margin-bottom:0}#fth-panel .fth-reset{margin-left:8px;padding:0 7px;font:600 11px sans-serif;line-height:17px;border:1px solid #b0bec5;border-radius:9px;background:#fff;color:#455a64;cursor:pointer;vertical-align:1px}#fth-panel .fth-reset:hover{background:#eceff1}#fth-panel .fth-rowsep{border-top:1px dashed #cfa3a0;margin:2px 0 5px}#fth-panel .fth-cbox .fth-rowsep{border-top-color:#9ccc9f}#fth-panel .fth-ok{color:#fff;border:0;padding:4px 0;width:38px;border-radius:4px;cursor:pointer;font-weight:700;margin-left:4px}#fth-panel .fth-ud{display:inline-flex;flex-direction:column;vertical-align:middle;margin:0 3px}#fth-panel .fth-arr,#fth-panel .fth-carr,#fth-panel .fth-warr{padding:0 5px;font-size:8px;line-height:10px;height:12px;border:1px solid #999;border-radius:2px;background:#f5f5f5;cursor:pointer}#fth-panel .fth-ud button+button{margin-top:1px}</style>
-        <div style="font-weight:700;color:#1565c0">Place Order <span id="fth-place-refresh" class="fth-refresh" role="img" aria-label="Place Order idle" title="Place Order idle">↻</span> <button id="fth-form" title="Show / hide the Firstrade order form" style="float:right;font:600 11px sans-serif;cursor:pointer">Form</button></div>
+        <div class="fth-hd" style="font-weight:700;color:#1565c0">Place Order <span id="fth-place-refresh" class="fth-refresh" role="img" aria-label="Place Order idle" title="Place Order idle">↻</span> <button id="fth-form" title="Show / hide the Firstrade order form" style="float:right;font:600 11px sans-serif;cursor:pointer">Form</button></div>
         <div class="fth-sep"></div>
         <div id="fth-plan" class="fth-plan"><div class="fth-cash">Cash balance: loading…</div></div>
         <div class="fth-sep"></div>
@@ -1467,6 +1489,7 @@
         <div id="fth-status" style="font-size:12px;min-height:16px"></div>
       </div>`).appendTo(dock());
         setupResize();
+        setupCollapse();
         $('#fth-form').on('click', async () => { if (formShown) return showForm(false); try { await orderForm(); showForm(true); } catch (e) { status('✖ ' + e.message, 'err'); } });
         if (!SHOW_MAIN) panel.find('.fth-main').hide();   // 10w only for now
         $('#fth-qtysel').on('change', function () { $('#fth-qty').val(this.value); });
