@@ -22,7 +22,7 @@
 
     function main() {
     /* ================= SETTINGS ================= */
-    const BUILD = 4;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
+    const BUILD = 5;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
     const ROOT = 'SPXW';
     const DISTANCE = 50;        // short strike distance from SPX spot
     const WIDTH = 20;           // main spread width (long = short -/+ 20), changed with wide ▲▼
@@ -981,13 +981,12 @@
             /* Positions: taller panel, roomier rows than Order Status */
             #fth-dock #fth-box-pos{min-height:32vh}
             #fth-dock #fth-pos{max-height:45vh;font-size:14px}
-            #fth-dock #fth-pos table{width:min(100%,650px)}
             #fth-dock #fth-pos th{padding:5px 10px;font-size:13px}
-            #fth-dock #fth-pos td{padding:6px 10px;line-height:17px}
+            #fth-dock #fth-pos td{padding:3px 10px;line-height:17px}
             #fth-dock .fth-spotline{padding:4px 10px;font:13px/20px Lato,Arial,sans-serif}
             #fth-dock #fth-pos tr.gs td{border-top:1px solid #90a4ae}
             #fth-dock #fth-pos .fth-legf{font-size:11px;line-height:16px;padding:0 8px}
-            #fth-dock #fth-pos .fth-tot{padding:6px 10px 0}
+            #fth-dock #fth-pos .fth-todo{margin-left:3px;padding:0 8px;border:1px solid #90a4ae;border-radius:3px;background:#f5f7f9;color:#78909c;font:700 11px/16px sans-serif;cursor:not-allowed}
             #fth-dock #fth-omsg{display:none;white-space:pre-line;padding:2px 6px 0;font:600 12px sans-serif}
             #fth-dock #fth-legmsg{white-space:pre-line;border-top:1px solid #cfd8dc;margin-top:2px;padding:2px 6px 0;font:600 12px sans-serif}
           </style>
@@ -1185,8 +1184,10 @@
                 .attr('title', `${Math.abs(away).toFixed(2)} points ${isItm ? 'in the money' : 'from SPX spot'}`);
         });
     }
+    // placeholders only: no function behind them yet
+    const TODO_BTNS = ['Stop Loss', 'Close Spread', 'Close Market'].map(t => `<button type="button" class="fth-todo" disabled title="${t}: not connected yet, does nothing">${t}</button>`).join('');
     function renderPositions(doc) {
-        const { pos, totals } = parsePositions(doc), qn = p => Number(p.qty.replace(/,/g, ''));
+        const { pos } = parsePositions(doc), qn = p => Number(p.qty.replace(/,/g, ''));
         const plCol = v => /^\+/.test(v) ? '#1b5e20' : /^-/.test(v) ? '#b71c1c' : '#222';
         let html = '';
         if (!pos.length) html = 'No open positions.';
@@ -1200,11 +1201,10 @@
                 html += `<tr class="${k}${g.shade}${li === 0 && gi > 0 ? ' gs' : ''}"><td>${esc(p.sym)}</td><td class="r"><b style="color:${qn(p) < 0 ? '#b71c1c' : '#1b5e20'}">${esc(p.qty)}</b></td>` +
                     `<td class="r">${esc(p.cost)}</td><td class="r">${esc(p.bid)}</td><td class="r">${esc(p.ask)}</td><td class="r">${distCell(p, leg)}</td><td class="r"><b style="color:${plCol(p.pl)}">${esc(p.pl)}</b></td><td>` +
                     (leg ? btn(0, 'F', 'F: fill a Buy Close stop for this leg in the background (not sent)') +
-                           btn(1, 'P', 'P: fill AND SEND a Buy Close stop for this leg, in the background') : '') + '</td></tr>';
+                           btn(1, 'P', 'P: fill AND SEND a Buy Close stop for this leg, in the background') +
+                           TODO_BTNS : '') + '</td></tr>';
             }));
             html = `<table><thead><tr>${['Symbol', 'Qty', 'Cost', 'Bid', 'Ask', 'Away', 'P/L', 'Action'].map((h, i) => `<th${i > 0 && i < 7 ? ' class="r"' : ''}>${h}</th>`).join('')}</tr></thead><tbody>${html}</tbody></table>`;
-            for (const t of totals)
-                html += `<div class="fth-tot"><b>${esc(t.name)}</b>  P/L <b style="color:${plCol(t.pl)}">${esc(t.pl)}</b> · day ${esc(t.day)} · MV ${esc(t.mv)}</div>`;
         }
         setList('#fth-pos', html);
         updateDist();
