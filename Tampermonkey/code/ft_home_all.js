@@ -6,7 +6,7 @@
 (function () {
     const FRAME = 'fth-order-frame';
     if (window.top !== window) {
-        if (window.name !== FRAME) return;
+        if (!window.name.startsWith(FRAME)) return;
         // Inside our own order frame. FT Spread Order also runs in here: don't let it pick up
         // F / P requests made on the Positions page (it would take over the form while we are filling it).
         const get = Storage.prototype.getItem;
@@ -954,12 +954,12 @@
         return m ? `${m[1]} ${parseFloat(m[2])}${m[3][0].toUpperCase()}` : v; };
     function dock() {
         if ($('#fth-dock').length) return $('#fth-dock');
-        $(`<div id="fth-dock" style="position:fixed;left:16px;right:16px;bottom:16px;z-index:99999;
-             max-height:calc(100vh - 32px);overflow-y:auto;display:flex;flex-direction:column;gap:8px">
+        $(`<div id="fth-dock" style="position:fixed;left:16px;right:16px;top:0;z-index:99999;
+             max-height:100vh;overflow-y:auto;display:flex;flex-direction:column;gap:8px">
           <style>#fth-dock .fth-refresh{display:inline-block;margin-left:4px;color:#90a4ae;font-size:14px;line-height:1;vertical-align:middle}#fth-dock .fth-refresh.active{color:#1565c0;animation:fth-refresh-spin .6s linear infinite}@keyframes fth-refresh-spin{to{transform:rotate(360deg)}}@media (prefers-reduced-motion:reduce){#fth-dock .fth-refresh.active{animation:none;color:#1565c0}}</style>
-          <style>#fth-dock #fth-orders .fth-orders-table{border-collapse:collapse;table-layout:fixed;width:100%;min-width:1160px;white-space:nowrap}#fth-dock #fth-orders .fth-orders-table th,#fth-dock #fth-orders .fth-orders-table td{padding:2px 8px;text-align:left;vertical-align:top;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#fth-dock #fth-orders .fth-orders-table th{color:#777;font-weight:600}#fth-dock #fth-orders .fth-orders-table tbody tr:nth-child(odd) td{background:#fff!important}#fth-dock #fth-orders .fth-orders-table tbody tr:nth-child(even) td{background:#dceaf5!important}#fth-dock #fth-orders .fth-orders-table tbody tr+tr td{border-top:1px solid #90a4ae}#fth-dock #fth-orders .fth-order-c{padding:2px 7px;border:1px solid #b71c1c;border-radius:3px;background:#fff;color:#b71c1c;font:700 11px sans-serif}</style>
+          <style>#fth-dock #fth-orders{font:13px/18px Lato,Arial,sans-serif}#fth-dock #fth-orders .fth-orders-table{border-collapse:collapse;width:auto;white-space:nowrap}#fth-dock #fth-orders .fth-orders-table th,#fth-dock #fth-orders .fth-orders-table td{padding:3px 5px;text-align:left;vertical-align:top}#fth-dock #fth-orders .fth-orders-table th{position:sticky;top:0;background:#20528f;color:#fff;font-weight:700}#fth-dock #fth-orders .fth-orders-table td{color:#333;border-bottom:1px solid #ddd}#fth-dock #fth-orders .fth-orders-table tbody tr:nth-child(odd) td{background:#fff}#fth-dock #fth-orders .fth-orders-table tbody tr:nth-child(even) td{background:#eee}#fth-dock #fth-orders .fth-orders-table .r{text-align:right}#fth-dock #fth-orders .fth-orders-table .s{color:#0b62b5}#fth-dock #fth-orders .fth-order-c.armed{background:#b71c1c;color:#fff}#fth-dock #fth-omsg{display:none;white-space:pre-line;margin-top:5px;font:600 12px sans-serif}#fth-dock #fth-pos{font:13px/18px Lato,Arial,sans-serif;white-space:normal}#fth-dock #fth-pos table{border-collapse:collapse;width:100%;white-space:nowrap}#fth-dock #fth-pos th{position:sticky;top:0;background:#20528f;color:#fff;text-align:left;padding:3px 5px}#fth-dock #fth-pos td{padding:3px 5px;color:#222;border-bottom:1px solid #ddd}#fth-dock #fth-pos .P0 td{background:#fff0ef}#fth-dock #fth-pos .P1 td{background:#f9d0cd}#fth-dock #fth-pos .C0 td{background:#eff9f0}#fth-dock #fth-pos .C1 td{background:#cbe9cd}#fth-dock #fth-pos .O0 td{background:#fff}#fth-dock #fth-pos .O1 td{background:#eee}#fth-dock #fth-orders .fth-order-c{cursor:pointer;padding:0 7px;border:1px solid #b71c1c;border-radius:3px;background:#fff;color:#b71c1c;font:700 11px/16px sans-serif}</style>
           <style>#fth-dock .fth-box{flex-shrink:0;background:#fff;border:2px solid #1565c0;border-radius:8px;padding:8px 12px;box-shadow:0 2px 10px rgba(0,0,0,.3);box-sizing:border-box;color:#222}#fth-dock .fth-h{font:700 13px sans-serif;color:#1565c0;margin-bottom:4px}#fth-dock .fth-list{font:12px Consolas,Menlo,monospace;white-space:pre;max-height:18vh;overflow:auto}#fth-dock .fth-legf{font:700 11px sans-serif;padding:0 6px;line-height:16px;border:1px solid #b71c1c;border-radius:3px;background:#fff;color:#b71c1c;cursor:pointer}#fth-dock .fth-legf.send{margin-left:3px;border:0;background:#7f0000;color:#fff}</style>
-          <div class="fth-box"><div class="fth-h">Order Status · <span id="fth-otime">loading…</span> <span id="fth-orders-refresh" class="fth-refresh" role="img" aria-label="Order Status idle" title="Order Status idle">↻</span></div><div id="fth-orders" class="fth-list" style="max-height:9vh"></div></div>
+          <div class="fth-box"><div class="fth-h">Order Status · <span id="fth-otime">loading…</span> <span id="fth-orders-refresh" class="fth-refresh" role="img" aria-label="Order Status idle" title="Order Status idle">↻</span></div><div id="fth-orders" class="fth-list" style="max-height:9vh"></div><div id="fth-omsg"></div></div>
           <div class="fth-box"><div class="fth-h">Positions · <span id="fth-ptime">loading…</span> <span id="fth-positions-refresh" class="fth-refresh" role="img" aria-label="Positions idle" title="Positions idle">↻</span></div><div id="fth-pos" class="fth-list"></div>
             <div id="fth-legmsg" style="display:none;white-space:pre-line;border-top:1px solid #cfd8dc;margin-top:6px;padding-top:5px;font:600 12px sans-serif"></div></div>
         </div>`).appendTo('body');
@@ -967,6 +967,7 @@
              align-items:center;justify-content:space-between;padding:0 10px;box-sizing:border-box;font:700 13px sans-serif">
              <span>Firstrade order form — check it and click Send Order yourself</span><button id="fth-formx" style="cursor:pointer">✕ Hide</button></div>`).appendTo('body');
         $('#fth-formx').on('click', () => showForm(false));
+        $('#fth-orders').on('click', '.fth-order-c', function () { cancelClick(this.dataset.id, this.dataset.what); });
         $('#fth-pos').on('click', '.fth-legf', function () { legOrder(this.dataset.sym, Number(this.dataset.qty), this.dataset.send === '1'); });
         return $('#fth-dock');
     }
@@ -982,6 +983,73 @@
 
     /* ---------- 1) Order Status panel ---------- */
     let ordersBusy = false;
+    // C = cancel: first click asks (Sure?), second click within 6 s cancels. It does what you would do by hand, on
+    // Firstrade's own Order Status page in a hidden frame: the order's Cancel link, then Yes.
+    const CANCEL_ARM_MS = 6000;
+    let cancelArm = { id: null, at: 0 }, cancelling = null;
+    const cancelArmed = id => cancelArm.id === id && Date.now() - cancelArm.at < CANCEL_ARM_MS;
+    const cancelBtn = (id, what) => cancelling === id ? 'cancelling…' :
+        `<button type="button" class="fth-order-c${cancelArmed(id) ? ' armed' : ''}" data-id="${esc(id)}" data-what="${esc(what)}" title="Cancel this order (click twice)">${cancelArmed(id) ? 'Sure?' : 'C'}</button>`;
+    function orderMsg(kind, msg) { $('#fth-omsg').show().text(msg).css('color', { ok: '#1b5e20', err: '#b71c1c', warn: '#e65100' }[kind] || '#1565c0'); }
+    function cancelClick(id, what) {
+        if (cancelling) return orderMsg('warn', 'One cancel at a time — wait for the other one to finish.');
+        if (!cancelArmed(id)) {
+            cancelArm = { id, at: Date.now() };
+            $('#fth-orders .fth-order-c').each(function () { const on = this.dataset.id === id; $(this).toggleClass('armed', on).text(on ? 'Sure?' : 'C'); });
+            return orderMsg('warn', `Cancel ${what}? Click Sure? within ${CANCEL_ARM_MS / 1000} s.`);
+        }
+        cancelArm = { id: null, at: 0 };
+        cancelOrder(id, what);
+    }
+    // an order's status on Order Status now ('' if it isn't listed)
+    async function orderState(id) {
+        const doc = await fetchDoc('/cgi-bin/orderstatus');
+        if (!doc.querySelector('#order_status')) return null;
+        const tr = doc.getElementById(id); if (!tr) return '';
+        const td = tr.querySelectorAll('td')[8].cloneNode(true);
+        td.querySelectorAll('.can, .edi2').forEach(x => x.remove());
+        return txt(td);
+    }
+    async function cancelOrder(id, what) {
+        cancelling = id;
+        let sent = false;
+        $('#fth-orders .fth-order-c').each(function () { if (this.dataset.id === id) $(this).prop('disabled', true).text('…'); });
+        orderMsg('info', `Cancelling ${what}…`);
+        const fr = document.createElement('iframe');                 // its own frame: works while an order is being placed
+        fr.name = FRAME + '-cancel';
+        fr.src = '/cgi-bin/main#/cgi-bin/orderstatus';
+        Object.assign(fr.style, { position: 'fixed', left: '-3000px', top: '0', width: '1200px', height: '900px', border: '0' });
+        try {
+            document.body.appendChild(fr);
+            const d = () => fr.contentWindow.document;
+            await waitFor(() => d().getElementById(id), 15000, 'that order on Order Status');
+            await sleep(500);                                        // let Firstrade attach its click handlers
+            const row = d().getElementById(id);
+            const link = row && row.querySelector('.can');
+            if (!link) throw new Error('Firstrade shows no Cancel for this order (already filled or cancelled?)');
+            link.click();
+            const ask = await waitFor(() => d().getElementById('confirm_tr'), 5000, 'Firstrade\'s cancel confirmation');
+            if (ask.previousElementSibling !== d().getElementById(id)) throw new Error('Firstrade is asking about a different order — not cancelled');
+            const yes = ask.querySelector('.yes');
+            if (!yes) throw new Error('Firstrade\'s Yes button not found — not cancelled');
+            sent = true;
+            yes.click();
+            orderMsg('info', `Cancel sent for ${what} — checking…`);
+            let st = null;
+            for (const t0 = Date.now(); Date.now() - t0 < 20000;) {
+                await sleep(1000);
+                st = await orderState(id).catch(() => null);
+                if (st === null) continue;
+                if (/cancell?ed/i.test(st)) return orderMsg('ok', `✔ CANCELLED: ${what}.`);
+                if (/bought|sold|filled/i.test(st) && !/partial/i.test(st)) return orderMsg('err', `✖ Too late — it FILLED (${st}): ${what}.`);
+                if (/reject|expire/i.test(st)) return orderMsg('warn', `${what}: ${st}.`);
+            }
+            orderMsg('warn', `⚠ Cancel was sent for ${what}, but it still shows ${st || 'no status'}. Check Order Status.`);
+        } catch (e) {
+            orderMsg('err', `✖ ${sent ? 'Cancel not confirmed' : 'NOT cancelled'}: ${what} — ${e.message}${sent ? '\nCheck Order Status.' : ''}`);
+            log('cancel error', e);
+        } finally { cancelling = null; fr.remove(); loadOrders(); }
+    }
     const orderText = value => String(value || '').replace(/\s+/g, ' ').trim();
     async function loadOrders() {
         if (ordersBusy) return; ordersBusy = true; refreshActivity('orders', true);
@@ -992,20 +1060,19 @@
             for (const tr of doc.querySelectorAll('#order_status tbody tr[id]')) {
                 const td = tr.querySelectorAll('td');
                 if (td.length < 9) continue;
-                const dateTime = cellLines(td[0]).map(orderText).filter(Boolean).join(' '), tx = cellLines(td[1]).map(orderText),
-                      qty = cellLines(td[2]).map(orderText), sym = cellLines(td[3]).map(orderText).map(shortSym);
-                const type = orderText(cellLines(td[4])[0]), price = orderText(cellLines(td[5])[0]);
-                const divs = [...td[8].querySelectorAll('div')].map(txt).filter(Boolean), st = divs.length ? divs : [txt(td[8])];
+                const col = i => cellLines(td[i]).map(v => esc(orderText(v))).join('<br>');     // one line per leg, like Firstrade
+                const can = !!tr.querySelector('.can'), cell = td[8].cloneNode(true);             // .can = Firstrade's own Cancel link
+                cell.querySelectorAll('.can, .edi2').forEach(x => x.remove());
+                const divs = [...cell.querySelectorAll('div')].map(txt).filter(Boolean), st = divs.length ? divs : [txt(cell)];
                 const all = st.filter(Boolean).join(' / ') || 'Status unavailable';
-                const col = /cancel|reject|expire/i.test(all) ? '#777' : /partial/i.test(all) ? '#e65100' : /bought|sold|filled/i.test(all) ? '#1b5e20' : '#0d47a1';
-                const values = [dateTime, tx.filter(Boolean).join(' / '), qty.filter(Boolean).join(' / '),
-                                sym.filter(Boolean).join(' / '), type, price, all];
-                const isOpen = st.some(s => /\bopen\b/i.test(s)) && !/cancel|reject|expire|filled|bought|sold/i.test(all);
-                rows += '<tr>' + values.map((value, i) => `<td style="padding:2px 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left" title="${esc(value)}">` +
-                    (i === 6 ? `<b style="color:${col}">${esc(value)}</b>` : esc(value)) + '</td>').join('') +
-                    `<td style="padding:2px 8px;white-space:nowrap;text-align:left">${isOpen ? '<button type="button" class="fth-order-c" title="No action assigned">C</button>' : ''}</td></tr>`;
+                const color = /cancel|reject|expire/i.test(all) ? '#777' : /partial/i.test(all) ? '#e65100' : /bought|sold|filled/i.test(all) ? '#d8232a' : '#0d47a1';
+                const status = st.filter(Boolean).map(v => { const m = v.match(/^(.*?)(\s*@.*)$/); return m ? `<b>${esc(m[1])}</b>${esc(m[2])}` : `<b>${esc(v)}</b>`; }).join('<br>') || esc(all);
+                const isOpen = can || st.some(s => /\bopen\b/i.test(s)) && !/cancel|reject|expire|filled|bought|sold/i.test(all);
+                rows += `<tr><td>${col(0)}</td><td>${col(1)}</td><td class="r">${col(2)}</td><td class="s">${col(3)}</td><td>${col(4)}</td><td class="r">${col(5)}</td>` +
+                    `<td style="color:${color}">${status}</td><td>${isOpen ? cancelBtn(tr.id, `${cellLines(td[1]).map(orderText).filter(Boolean).join(' / ')} ${cellLines(td[2]).map(orderText).filter(Boolean)[0] || ''}× ${cellLines(td[3]).map(orderText).filter(Boolean).map(shortSym).join(' / ')}`) : ''}</td></tr>`;
             }
-            setList('#fth-orders', rows ? `<table class="fth-orders-table" style="border-collapse:collapse;table-layout:fixed;width:100%;min-width:1160px;white-space:nowrap"><colgroup><col style="width:160px"><col style="width:200px"><col style="width:80px"><col style="width:210px"><col style="width:110px"><col style="width:80px"><col style="width:260px"><col style="width:60px"></colgroup><thead><tr>${['Date/Time', 'Transaction', 'Quantity', 'Symbol', 'Type', 'Price', 'Status', 'Action'].map(label => `<th style="padding:2px 8px;white-space:nowrap;text-align:left">${label}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table>` : 'No orders.');
+            setList('#fth-orders', rows ? '<table class="fth-orders-table"><thead><tr><th>Date/Time</th><th>Transaction</th><th class="r">Quantity</th><th>Symbol</th><th>Type</th>' +
+                `<th class="r">Price</th><th>Status</th><th>Action</th></tr></thead><tbody>${rows}</tbody></table>` : 'No orders.');
             $('#fth-otime').text(clock());
         } catch (e) { setList('#fth-orders', `<span style="color:#b71c1c">✖ ${esc(e.message)}</span>`); log('orders', e); }
         finally { ordersBusy = false; refreshActivity('orders', false); }
@@ -1028,17 +1095,19 @@
         let html = '';
         if (!pos.length) html = 'No open positions.';
         else {
-            html = `<span style="color:#777">${pad('Symbol', 12)}${pad('Qty', 5)}${pad('Cost', 6)}${pad('Bid', 6)}${pad('Ask', 6)}P/L</span>\n`;
+            const count = { P: 0, C: 0, O: 0 };       // puts alternate two reds, calls two greens
             for (const p of pos) {
                 const leg = qn(p) < 0 && /^\S+\s+\d\d\/\d\d\/\d{4}\s+[\d.]+\s+(Call|Put)/i.test(p.raw);
+                const m = p.raw.match(/\s(Call|Put)\b/i), k = m ? m[1][0].toUpperCase() : 'O';
                 const btn = (send, t, tip) => `<button class="fth-legf${send ? ' send' : ''}" data-send="${send}" data-sym="${esc(p.raw)}" data-qty="${-qn(p)}" title="${tip}">${t}</button>`;
-                html += `${pad(p.sym, 12)}<b style="color:${qn(p) < 0 ? '#b71c1c' : '#1b5e20'}">${pad(p.qty, 5)}</b>${pad(p.cost, 6)}${pad(p.bid, 6)}${pad(p.ask, 6)}` +
-                    `<b style="color:${plCol(p.pl)}">${esc(p.pl)}</b>` +
-                    (leg ? ' ' + btn(0, 'F', 'F: fill a Buy Close stop for this leg in the background (not sent)') +
-                                 btn(1, 'P', 'P: fill AND SEND a Buy Close stop for this leg, in the background') : '') + '\n';
+                html += `<tr class="${k}${count[k]++ % 2}"><td>${esc(p.sym)}</td><td><b style="color:${qn(p) < 0 ? '#b71c1c' : '#1b5e20'}">${esc(p.qty)}</b></td>` +
+                    `<td>${esc(p.cost)}</td><td>${esc(p.bid)}</td><td>${esc(p.ask)}</td><td><b style="color:${plCol(p.pl)}">${esc(p.pl)}</b></td><td>` +
+                    (leg ? btn(0, 'F', 'F: fill a Buy Close stop for this leg in the background (not sent)') +
+                           btn(1, 'P', 'P: fill AND SEND a Buy Close stop for this leg, in the background') : '') + '</td></tr>';
             }
+            html = `<table><thead><tr>${['Symbol', 'Qty', 'Cost', 'Bid', 'Ask', 'P/L', 'Action'].map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${html}</tbody></table>`;
             for (const t of totals)
-                html += `\n<b>${esc(t.name)}</b>  P/L <b style="color:${plCol(t.pl)}">${esc(t.pl)}</b> · day ${esc(t.day)} · MV ${esc(t.mv)}`;
+                html += `<div style="padding:4px 5px 0"><b>${esc(t.name)}</b>  P/L <b style="color:${plCol(t.pl)}">${esc(t.pl)}</b> · day ${esc(t.day)} · MV ${esc(t.mv)}</div>`;
         }
         setList('#fth-pos', html);
         $('#fth-ptime').text(clock());
