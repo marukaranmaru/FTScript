@@ -58,8 +58,9 @@
         formShown = !!(on && frame && frame.isConnected);
         if (formShown) hideOldPanel();
         if (frame) Object.assign(frame.style, formShown
-            ? { left: '482px', top: '48px', width: 'calc(100vw - 498px)', height: 'calc(100vh - 64px)' }
+            ? { left: '16px', top: '48px', width: 'calc(100vw - 32px)', height: 'calc(100vh - 64px)' }
             : { left: '-3000px', top: '0', width: '1200px', height: '900px' });
+        $('#fth-dock').css('display', !formShown && onHome() ? 'flex' : 'none');
         $('#fth-formbar').css('display', formShown ? 'flex' : 'none');
     }
     function closeForm() { showForm(false); if (frame) frame.remove(); frame = null; }
@@ -811,7 +812,7 @@
         .filter(([, w, sel]) => SHOW_MAIN || sel.endsWith('2'));
     async function refreshQuotes() {
         if (quoteBusy || document.hidden || !onHome() || !(curSpot > 1000)) return;
-        quoteBusy = true;
+        quoteBusy = true; refreshActivity('place', true);
         try {
             const spot = curSpot, need = {}, got = {};
             for (const [sd, w] of QROWS()) { const k = calc(sd, spot, w); need[sd + k.short] = [sd, k.short]; need[sd + k.long] = [sd, k.long]; }
@@ -825,7 +826,7 @@
                     (isNaN(nat) ? '<span style="color:#777">n/a</span>' :
                      `<span style="color:#000">${nat >= 0 ? 'cr' : 'debit'}</span> <b style="color:${ok ? '#1b5e20' : '#b71c1c'}">${Math.abs(nat).toFixed(2)}</b>`));
             }
-        } finally { quoteBusy = false; }
+        } finally { quoteBusy = false; refreshActivity('place', false); }
     }
 
     /* ---------- position-size plan from the Balances page ---------- */
@@ -833,7 +834,7 @@
     const money = v => '$' + Math.round(v).toLocaleString('en-US');
     let cashBusy = false, posBusy = false;
     async function loadCash() {
-        if (cashBusy) return; cashBusy = true;
+        if (cashBusy) return; cashBusy = true; refreshActivity('place', true);
         try {
             const html = await (await fetch('/cgi-bin/acctbalance', { credentials: 'same-origin', cache: 'no-store' })).text();
             const t = new DOMParser().parseFromString(html, 'text/html').body.textContent.replace(/\s+/g, ' ');
@@ -844,14 +845,14 @@
             cash = cashNow - cashChg;                  // start of day = current - today's change
             if (!m) log('Cash Balance not found on balance page:', t.slice(0, 400));
         } catch (e) { log('balance fetch failed', e); }
-        finally { cashBusy = false; }
+        finally { cashBusy = false; refreshActivity('place', false); }
         plan();
     }
     // today's SPXW spreads already open, read from the Positions page.
     // risk = total spread width x contracts per side (e.g. 3 x 10-wide = 30 -> 1.5 in 20w units)
     let risk = { P: NaN, C: NaN }, unpaired = { P: 0, C: 0 }, posTimer = null;
     async function loadPositions(force) {
-        if (posBusy && !force) return; posBusy = true;
+        if (posBusy && !force) return; posBusy = true; refreshActivity('positions', true); refreshActivity('place', true);
         try {
             const html = await (await fetch('/cgi-bin/acctpositions', { credentials: 'same-origin', cache: 'no-store' })).text();
             const doc = new DOMParser().parseFromString(html, 'text/html');
@@ -875,7 +876,7 @@
             risk = { P: Math.max(0, rk.P), C: Math.max(0, rk.C) };
             unpaired = q;
         } catch (e) { posError(e.message); log('positions fetch failed', e); risk = { P: NaN, C: NaN }; }
-        finally { posBusy = false; }
+        finally { posBusy = false; refreshActivity('positions', false); refreshActivity('place', false); }
         plan();
     }
     const num = v => Number.isInteger(v) ? String(v) : (Math.round(v * 10) / 10).toFixed(1);
@@ -945,7 +946,7 @@
             (SHOW_MAIN ? block(width, 'fth-b1') + (WIDTH2 !== width ? block(WIDTH2, 'fth-b2') : '') : block(WIDTH2, 'fth-b2')));
     }
 
-    /* ---------- dock: the three panels stacked at the left of Home ---------- */
+    /* ---------- dock: the three panels stacked on Home ---------- */
     const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     const pad = (t, n) => { t = String(t); return esc(t.length >= n ? t + ' ' : t.padEnd(n)); };
     const clock = () => etNow().toTimeString().slice(0, 8) + ' ET';
@@ -953,14 +954,15 @@
         return m ? `${m[1]} ${parseFloat(m[2])}${m[3][0].toUpperCase()}` : v; };
     function dock() {
         if ($('#fth-dock').length) return $('#fth-dock');
-        $(`<div id="fth-dock" style="position:fixed;left:16px;bottom:16px;z-index:99999;width:450px;max-width:calc(100vw - 32px);
+        $(`<div id="fth-dock" style="position:fixed;left:16px;right:16px;bottom:16px;z-index:99999;
              max-height:calc(100vh - 32px);overflow-y:auto;display:flex;flex-direction:column;gap:8px">
+          <style>#fth-dock .fth-refresh{display:inline-block;margin-left:4px;color:#90a4ae;font-size:14px;line-height:1;vertical-align:middle}#fth-dock .fth-refresh.active{color:#1565c0;animation:fth-refresh-spin .6s linear infinite}@keyframes fth-refresh-spin{to{transform:rotate(360deg)}}@media (prefers-reduced-motion:reduce){#fth-dock .fth-refresh.active{animation:none;color:#1565c0}}</style>
           <style>#fth-dock .fth-box{flex-shrink:0;background:#fff;border:2px solid #1565c0;border-radius:8px;padding:8px 12px;box-shadow:0 2px 10px rgba(0,0,0,.3);box-sizing:border-box;color:#222}#fth-dock .fth-h{font:700 13px sans-serif;color:#1565c0;margin-bottom:4px}#fth-dock .fth-list{font:12px Consolas,Menlo,monospace;white-space:pre;max-height:18vh;overflow:auto}#fth-dock .fth-legf{font:700 11px sans-serif;padding:0 6px;line-height:16px;border:1px solid #b71c1c;border-radius:3px;background:#fff;color:#b71c1c;cursor:pointer}#fth-dock .fth-legf.send{margin-left:3px;border:0;background:#7f0000;color:#fff}</style>
-          <div class="fth-box"><div class="fth-h">Order Status · <span id="fth-otime">loading…</span></div><div id="fth-orders" class="fth-list"></div></div>
-          <div class="fth-box"><div class="fth-h">Positions · <span id="fth-ptime">loading…</span></div><div id="fth-pos" class="fth-list"></div>
+          <div class="fth-box"><div class="fth-h">Order Status · <span id="fth-otime">loading…</span> <span id="fth-orders-refresh" class="fth-refresh" role="img" aria-label="Order Status idle" title="Order Status idle">↻</span></div><div id="fth-orders" class="fth-list"></div></div>
+          <div class="fth-box"><div class="fth-h">Positions · <span id="fth-ptime">loading…</span> <span id="fth-positions-refresh" class="fth-refresh" role="img" aria-label="Positions idle" title="Positions idle">↻</span></div><div id="fth-pos" class="fth-list"></div>
             <div id="fth-legmsg" style="display:none;white-space:pre-line;border-top:1px solid #cfd8dc;margin-top:6px;padding-top:5px;font:600 12px sans-serif"></div></div>
         </div>`).appendTo('body');
-        $(`<div id="fth-formbar" style="display:none;position:fixed;left:482px;right:16px;top:16px;height:32px;z-index:99999;background:#1565c0;color:#fff;
+        $(`<div id="fth-formbar" style="display:none;position:fixed;left:16px;right:16px;top:16px;height:32px;z-index:99999;background:#1565c0;color:#fff;
              align-items:center;justify-content:space-between;padding:0 10px;box-sizing:border-box;font:700 13px sans-serif">
              <span>Firstrade order form — check it and click Send Order yourself</span><button id="fth-formx" style="cursor:pointer">✕ Hide</button></div>`).appendTo('body');
         $('#fth-formx').on('click', () => showForm(false));
@@ -969,11 +971,18 @@
     }
     // redraw only when something changed, so a click is never lost to the once-a-second refresh
     function setList(sel, html) { const $e = $(sel); if ($e.data('html') !== html) $e.data('html', html).html(html); }
+    const refreshCounts = { orders: 0, positions: 0, place: 0 };
+    function refreshActivity(section, active) {
+        refreshCounts[section] += active ? 1 : -1;
+        const label = { orders: 'Order Status', positions: 'Positions', place: 'Place Order' }[section] +
+            (refreshCounts[section] ? ' refreshing' : ' idle');
+        $(`#fth-${section}-refresh`).toggleClass('active', refreshCounts[section] > 0).attr({ title: label, 'aria-label': label });
+    }
 
     /* ---------- 1) Order Status panel ---------- */
     let ordersBusy = false;
     async function loadOrders() {
-        if (ordersBusy) return; ordersBusy = true;
+        if (ordersBusy) return; ordersBusy = true; refreshActivity('orders', true);
         try {
             const doc = await fetchDoc('/cgi-bin/orderstatus');
             if (!doc.querySelector('#order_status')) throw new Error('could not read Order Status (logged out?)');
@@ -993,7 +1002,7 @@
             setList('#fth-orders', html || 'No orders.');
             $('#fth-otime').text(clock());
         } catch (e) { setList('#fth-orders', `<span style="color:#b71c1c">✖ ${esc(e.message)}</span>`); log('orders', e); }
-        finally { ordersBusy = false; }
+        finally { ordersBusy = false; refreshActivity('orders', false); }
     }
 
     /* ---------- 2) Positions panel (copy of the box on the Positions page) ---------- */
@@ -1232,17 +1241,17 @@
     }
     async function refreshSpot() {          // runs every SPOT_MS while the Options page is open
         if (spotBusy || document.hidden || !onHome()) return;
-        spotBusy = true;
+        spotBusy = true; refreshActivity('place', true);
         try { const s = await getSpot();
               if (s) showSpot(s); else { $('#fth-spot, #fth-chg').css('color', '#999'); $('#fth-src').text('quote not available (stale)'); } }
-        finally { spotBusy = false; }
+        finally { spotBusy = false; refreshActivity('place', false); }
     }
 
     function build() {
         panel = $(`
       <div id="fth-panel" class="fth-box" style="font:13px sans-serif">
         <style>#fth-panel .fth-combo{display:inline-flex;vertical-align:middle;align-items:center;border:1px solid #90caf9;border-radius:12px;background:#e3f2fd;overflow:hidden;transition:box-shadow .15s}#fth-panel .fth-combo:hover,#fth-panel .fth-combo:focus-within{box-shadow:0 0 0 2px rgba(21,101,192,.15)}#fth-panel .fth-combo input{width:26px;border:0;background:transparent;padding:2px 0 2px 9px;font:700 13px sans-serif;color:#0d47a1;outline:none}#fth-panel .fth-combo select{-webkit-appearance:none;appearance:none;width:22px;height:22px;border:0;border-left:1px solid #bbdefb;color:transparent;cursor:pointer;outline:none;background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20width%3D%2710%27%20height%3D%276%27%3E%3Cpath%20d%3D%27M0%200l5%206%205-6z%27%20fill%3D%27%231565c0%27/%3E%3C/svg%3E") no-repeat center/9px 6px}#fth-panel .fth-combo select option{color:#222;background:#fff}#fth-panel .fth-slbtn{margin-left:6px;padding:6px 14px;border-radius:4px;cursor:pointer;font:700 13px sans-serif;color:#fff;background:#c62828;border:0;transition:background .15s}#fth-panel .fth-slbtn:hover{background:#b71c1c}#fth-panel .fth-slbtn.armed{background:#7f0000;box-shadow:0 0 0 3px rgba(198,40,40,.35)}#fth-panel .fth-sep{border-top:1px solid #cfd8dc;margin:7px 0}#fth-panel .fth-q{margin:1px 0 4px 34px;font-size:13px;color:#555;min-height:16px}#fth-panel .fth-q b{color:#222}#fth-panel .fth-cv{color:#0d47a1}#fth-panel .fth-cash{background:#fffde7;padding:4px 8px}#fth-panel .fth-pl{border-top:3px solid #90a4ae;padding:7px 10px}#fth-panel .fth-b1{background:#e3f2fd}#fth-panel .fth-b2{background:#f3e5f5}#fth-panel .fth-sl{display:inline-block;width:44px}#fth-panel .fth-dc{display:inline-block;width:92px}#fth-panel .fth-num{font-size:13px;font-weight:700;background:#fff;border:1px solid #e0d9a8;border-radius:8px;padding:0 6px;display:inline-block;min-width:16px;text-align:center}#fth-panel .fth-plw{display:inline-block;min-width:30px;color:#1565c0}#fth-panel .fth-plan{font-size:12px;line-height:19px;border:1px solid #90a4ae;border-radius:6px;overflow:hidden}#fth-panel .fth-away{font:700 12px sans-serif;margin-bottom:3px}#fth-panel .fth-w{display:inline-block;width:30px}#fth-panel .fth-side{display:flex;align-items:stretch;border-radius:6px;padding:6px 6px 2px}#fth-panel .fth-pbox{border:1px solid #f3b5b0;background:#fff8f7}#fth-panel .fth-cbox{border:1px solid #a5d6a7;background:#f6fbf6}#fth-panel .fth-tall{display:flex;flex-direction:column;margin-right:6px}#fth-panel .fth-tall .fth-arr{flex:1;width:24px;height:auto;font-size:12px;line-height:12px;padding:0;border:1px solid #999;border-radius:3px;background:#f5f5f5;cursor:pointer}#fth-panel .fth-tall .fth-arr+.fth-arr{margin-top:2px}#fth-panel .fth-rows{flex:1}#fth-panel .fth-row{white-space:nowrap;display:flex;align-items:center;gap:4px}#fth-panel .fth-row>span{min-width:0;overflow:hidden;text-overflow:ellipsis}#fth-panel .fth-row>button{flex-shrink:0}#fth-panel .fth-sel{-webkit-appearance:none;appearance:none;font:700 13px sans-serif;padding:2px 20px 2px 9px;border-radius:12px;cursor:pointer;outline:none;background-repeat:no-repeat;background-position:right 7px center;background-size:9px 6px;transition:box-shadow .15s}#fth-panel .fth-sel:hover,#fth-panel .fth-sel:focus{box-shadow:0 0 0 2px rgba(0,0,0,.08)}#fth-panel #fth-psel,#fth-panel #fth-psel2{color:#c62828;background-color:#fdecea;border:1px solid #f3b5b0;background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20width%3D%2710%27%20height%3D%276%27%3E%3Cpath%20d%3D%27M0%200l5%206%205-6z%27%20fill%3D%27%23c62828%27/%3E%3C/svg%3E")}#fth-panel #fth-csel,#fth-panel #fth-csel2{color:#2e7d32;background-color:#e8f5e9;border:1px solid #a5d6a7;background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20width%3D%2710%27%20height%3D%276%27%3E%3Cpath%20d%3D%27M0%200l5%206%205-6z%27%20fill%3D%27%232e7d32%27/%3E%3C/svg%3E")}#fth-panel .fth-sel option{color:#222;background:#fff;font-weight:400}#fth-panel .fth-loop{margin-left:4px;padding:4px 7px;border-radius:4px;border:1px solid #90a4ae;background:#eceff1;color:#37474f;font:700 12px sans-serif;cursor:pointer;min-width:30px}#fth-panel .fth-loop.armed{background:#b71c1c;color:#fff;border-color:#b71c1c}#fth-panel .fth-away{cursor:pointer;user-select:none}#fth-panel .fth-away::after{content:' ▾';color:#777}#fth-panel .fth-side.collapsed .fth-away::after{content:' ▸'}#fth-panel .fth-side.collapsed .fth-tall,#fth-panel .fth-side.collapsed .fth-rows>:not(.fth-away){display:none}#fth-panel .fth-side.collapsed{padding-bottom:6px;opacity:.85}#fth-panel .fth-side.collapsed .fth-away{margin-bottom:0}#fth-panel .fth-reset{margin-left:8px;padding:0 7px;font:600 11px sans-serif;line-height:17px;border:1px solid #b0bec5;border-radius:9px;background:#fff;color:#455a64;cursor:pointer;vertical-align:1px}#fth-panel .fth-reset:hover{background:#eceff1}#fth-panel .fth-rowsep{border-top:1px dashed #cfa3a0;margin:2px 0 5px}#fth-panel .fth-cbox .fth-rowsep{border-top-color:#9ccc9f}#fth-panel .fth-ok{color:#fff;border:0;padding:4px 0;width:38px;border-radius:4px;cursor:pointer;font-weight:700;margin-left:4px}#fth-panel .fth-ud{display:inline-flex;flex-direction:column;vertical-align:middle;margin:0 3px}#fth-panel .fth-arr,#fth-panel .fth-carr,#fth-panel .fth-warr{padding:0 5px;font-size:8px;line-height:10px;height:12px;border:1px solid #999;border-radius:2px;background:#f5f5f5;cursor:pointer}#fth-panel .fth-ud button+button{margin-top:1px}</style>
-        <div style="font-weight:700;color:#1565c0">Place Order · ${ROOT} 0DTE credit spread <button id="fth-form" title="Show / hide the Firstrade order form" style="float:right;font:600 11px sans-serif;cursor:pointer">Form</button></div>
+        <div style="font-weight:700;color:#1565c0">Place Order <span id="fth-place-refresh" class="fth-refresh" role="img" aria-label="Place Order idle" title="Place Order idle">↻</span> <button id="fth-form" title="Show / hide the Firstrade order form" style="float:right;font:600 11px sans-serif;cursor:pointer">Form</button></div>
         <div class="fth-sep"></div>
         <div id="fth-plan" class="fth-plan"><div class="fth-cash">Cash balance: loading…</div></div>
         <div class="fth-sep"></div>
