@@ -58,10 +58,10 @@
         formShown = !!(on && frame && frame.isConnected);
         if (formShown) hideOldPanel();
         if (frame) Object.assign(frame.style, formShown
-            ? { left: '16px', top: '48px', width: 'calc(100vw - 32px)', height: 'calc(100vh - 64px)' }
-            : { left: '-3000px', top: '0', width: '1200px', height: '900px' });
-        $('#fth-dock').css('display', !formShown && onHome() ? 'flex' : 'none');
+            ? { position: 'static', width: '100%', height: 'min(900px, 80vh)', boxSizing: 'border-box' }
+            : { position: 'fixed', left: '-3000px', top: '0', width: '1200px', height: '900px' });
         $('#fth-formbar').css('display', formShown ? 'flex' : 'none');
+        if (formShown) frame.scrollIntoView({ block: 'start' });
     }
     function closeForm() { showForm(false); if (frame) frame.remove(); frame = null; }
     // FT Spread Order's own panel must not show inside the frame: it would be a second set of live order buttons
@@ -81,7 +81,7 @@
             frame.src = '/cgi-bin/main#/cgi-bin/option_order';
             Object.assign(frame.style, { position: 'fixed', zIndex: 99998, border: '2px solid #1565c0', background: '#fff' });
             showForm(false);
-            document.body.appendChild(frame);
+            document.getElementById('fth-dock').appendChild(frame);
             status('Opening the Firstrade order form…');
             try { await waitFor(() => F$('#opt_choice').is(':visible'), 20000, 'the Firstrade order form (logged out?)'); }
             catch (e) { closeForm(); throw e; }
@@ -962,10 +962,6 @@
           <div class="fth-box"><div class="fth-h">Positions · <span id="fth-ptime">loading…</span> <span id="fth-positions-refresh" class="fth-refresh" role="img" aria-label="Positions idle" title="Positions idle">↻</span></div><div id="fth-pos" class="fth-list"></div>
             <div id="fth-legmsg" style="display:none;white-space:pre-line;border-top:1px solid #cfd8dc;margin-top:6px;padding-top:5px;font:600 12px sans-serif"></div></div>
         </div>`).appendTo('body');
-        $(`<div id="fth-formbar" style="display:none;position:fixed;left:16px;right:16px;top:16px;height:32px;z-index:99999;background:#1565c0;color:#fff;
-             align-items:center;justify-content:space-between;padding:0 10px;box-sizing:border-box;font:700 13px sans-serif">
-             <span>Firstrade order form — check it and click Send Order yourself</span><button id="fth-formx" style="cursor:pointer">✕ Hide</button></div>`).appendTo('body');
-        $('#fth-formx').on('click', () => showForm(false));
         $('#fth-pos').on('click', '.fth-legf', function () { legOrder(this.dataset.sym, Number(this.dataset.qty), this.dataset.send === '1'); });
         return $('#fth-dock');
     }
@@ -1296,6 +1292,10 @@
         <div class="fth-sep"></div>
         <div id="fth-status" style="font-size:12px;min-height:16px"></div>
       </div>`).appendTo(dock());
+        $(`<div id="fth-formbar" style="display:none;flex-shrink:0;min-height:32px;background:#1565c0;color:#fff;
+             align-items:center;justify-content:space-between;padding:4px 10px;box-sizing:border-box;font:700 13px sans-serif">
+             <span>Firstrade order form — check it and click Send Order yourself</span><button id="fth-formx" style="cursor:pointer">✕ Hide</button></div>`).appendTo(dock());
+        $('#fth-formx').on('click', () => showForm(false));
         $('#fth-form').on('click', async () => { if (formShown) return showForm(false); try { await orderForm(); showForm(true); } catch (e) { status('✖ ' + e.message, 'err'); } });
         if (!SHOW_MAIN) panel.find('.fth-main').hide();   // 10w only for now
         $('#fth-qtysel').on('change', function () { $('#fth-qty').val(this.value); });
