@@ -22,7 +22,7 @@
 
     function main() {
     /* ================= SETTINGS ================= */
-    const BUILD = 13;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
+    const BUILD = 14;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
     const ROOT = 'SPXW';
     const DISTANCE = 50;        // short strike distance from SPX spot
     const WIDTH = 20;           // main spread width (long = short -/+ 20), changed with wide ▲▼
@@ -1003,6 +1003,8 @@
             #fth-dock .fth-lbox .fth-h{margin:0;padding:2px 6px;background:#e8eff8;color:#16406f;font:700 12px/16px Lato,Arial,sans-serif}
             #fth-dock .fth-lbox .fth-h span{font-weight:400;color:#5b7088}
             #fth-dock .fth-lbox .fth-refresh{font-size:12px}
+            #fth-dock #fth-as{float:right;height:16px;padding:0 8px;border:1px solid #90a4ae;border-radius:3px;background:#fff;color:#607d8b;font:700 11px/14px sans-serif;cursor:pointer}
+            #fth-dock #fth-as.on{border-color:#1b5e20;background:#1b5e20;color:#fff}
             #fth-dock .fth-lbox .fth-list{font:12px/15px Lato,Arial,sans-serif;white-space:normal;font-variant-numeric:tabular-nums}
             #fth-dock .fth-lbox table{border-collapse:collapse;width:auto;margin:0;white-space:nowrap}
             #fth-dock .fth-lbox th{position:sticky;top:0;padding:0 4px;background:#20528f;color:#fff;font:700 11px/16px Lato,Arial,sans-serif;text-align:left}
@@ -1056,7 +1058,7 @@
             #fth-dock #fth-legmsg{white-space:pre-line;border-top:1px solid #cfd8dc;margin-top:2px;padding:2px 6px 0;font:600 12px sans-serif}
           </style>
           <div id="fth-box-orders" class="fth-box fth-rs fth-lbox"><div class="fth-h fth-hd">Order Status <b id="fth-build" title="Build number: goes up by 1 with every change" style="background:#16406f;color:#fff;border-radius:3px;padding:0 5px">#${BUILD}</b> · <span id="fth-otime">loading…</span> <span id="fth-orders-refresh" class="fth-refresh" role="img" aria-label="Order Status idle" title="Order Status idle">↻</span></div><div id="fth-orders" class="fth-list" style="max-height:9vh"></div><div id="fth-oedit" class="fth-ask"></div><div id="fth-omsg"></div></div>
-          <div id="fth-box-pos" class="fth-box fth-rs fth-lbox"><div class="fth-h fth-hd">Positions · <span id="fth-ptime">loading…</span> <span id="fth-positions-refresh" class="fth-refresh" role="img" aria-label="Positions idle" title="Positions idle">↻</span></div><div class="fth-spotline">SPX spot <b id="fth-spot" style="font-size:16px">…</b>
+          <div id="fth-box-pos" class="fth-box fth-rs fth-lbox"><div class="fth-h fth-hd">Positions · <span id="fth-ptime">loading…</span> <span id="fth-positions-refresh" class="fth-refresh" role="img" aria-label="Positions idle" title="Positions idle">↻</span><button type="button" id="fth-as" title="When a stop on a sold leg fills, automatically SELL that spread's bought leg with a limit order at the price the stop filled at. Real orders, no confirmation."></button></div><div class="fth-spotline">SPX spot <b id="fth-spot" style="font-size:16px">…</b>
                <b id="fth-chg" style="font-size:13px;margin-left:4px"></b> <span id="fth-src" style="color:#777;font-size:11px">loading…</span></div><div id="fth-pos" class="fth-list"></div>
             <div id="fth-slask" class="fth-ask"></div>
             <div id="fth-legmsg" style="display:none"></div></div>
@@ -1084,7 +1086,7 @@
         $('#fth-dock .fth-box').each(function () { $(this).toggleClass('fth-min', !!saved[this.id]); });
         $('#fth-dock .fth-hd').attr('title', 'Click to fold / unfold this panel');
         $('#fth-dock').on('click', '.fth-hd', function (e) {
-            if ($(e.target).closest('button').length) return;        // the Form button
+            if ($(e.target).closest('button').length) return;        // a button in the title bar
             const box = this.parentElement, m = minLoad(), on = !box.classList.contains('fth-min');
             box.classList.toggle('fth-min', on);
             if (on) m[box.id] = 1; else delete m[box.id];
@@ -1526,6 +1528,117 @@
         } finally { busy = false; setButtons(true); status(''); }
     }
 
+    /* ---------- Auto-sell: a stop on a sold leg filled → sell the bought leg of that spread ----------
+       LIMIT, Day, at the price the stop filled at. Sends by itself, no confirmation. Off until you turn it on.
+       Only stops that were seen working while it was on count, each one once (remembered in localStorage).
+       Never sells a bought option that another sold option still needs. This page must stay open. */
+    const AS_KEY = 'fthAutoSell', AS_POLL_MS = 3000, AS_TRIES = 5, AS_POS_WAIT_MS = 3 * 60 * 1000;
+    const asLoad = () => { let s = {}; try { s = JSON.parse(localStorage.getItem(AS_KEY) || '{}') || {}; } catch (e) {}
+        return s.day === todayET() ? s : { on: !!s.on, day: todayET(), work: {}, done: {}, mate: {} }; };
+    const asSave = s => localStorage.setItem(AS_KEY, JSON.stringify(s));
+    const asSet = (id, v) => { const s = asLoad(); s.done[id] = v; asSave(s); };
+    function asButton() { const on = asLoad().on; $('#fth-as').text('Auto-sell long leg: ' + (on ? 'ON' : 'OFF')).toggleClass('on', on); }
+    function asToggle() {
+        const on = !asLoad().on;
+        asSave({ on, day: todayET(), work: {}, done: {}, mate: {} });
+        asButton();
+        formMsg(on ? 'warn' : 'info', on ? 'Auto-sell is ON: when a stop on a sold leg fills, the bought leg is sold with a limit order at the fill price, automatically. Keep this page open.' : 'Auto-sell is OFF.');
+    }
+    const optOf = t => { const m = String(t || '').match(/^(\S+)\s+(\d\d\/\d\d\/\d{4})\s+([\d.]+)\s+(Call|Put)/i);
+        return m ? { root: m[1].toUpperCase(), exp: m[2], K: parseFloat(m[3]), sd: m[4][0].toUpperCase() } : null; };
+    const asKey = o => `${o.root}|${o.exp}|${o.sd}|${o.K}`;
+    function asOrders(doc) {                             // single-leg orders on Order Status
+        return [...doc.querySelectorAll('#order_status tbody tr[id]')].map(tr => {
+            const td = tr.querySelectorAll('td'); if (td.length < 9) return null;
+            const tx = cellLines(td[1]).filter(Boolean), o = optOf(cellLines(td[3])[0]); if (tx.length !== 1 || !o) return null;
+            const can = !!tr.querySelector('.can'), cell = td[8].cloneNode(true); cell.querySelectorAll('.can, .edi2').forEach(x => x.remove());
+            return { ...o, id: tr.id, tx: tx[0], qty: parseFloat((cellLines(td[2])[0] || '').replace(/,/g, '')), type: txt(td[4]), st: txt(cell), can };
+        }).filter(Boolean);
+    }
+    const asWait = {};                                   // id → { tries, next, since }
+    let asBusy = false;
+    async function asTick() {
+        if (asBusy || !asLoad().on) return;
+        const et = etNow(), hm = et.getHours() * 100 + et.getMinutes();
+        if (et.getDay() % 6 === 0 || hm < 930 || hm >= 1600) return;
+        asBusy = true;
+        try {
+            // one browser tab at a time
+            if (navigator.locks) await navigator.locks.request('fth-auto-sell', { ifAvailable: true }, async l => { if (l) await asCheck(); });
+            else await asCheck();
+        } catch (e) { log('auto-sell', e); }
+        finally { asBusy = false; }
+    }
+    async function asCheck() {
+        const doc = await fetchDoc('/cgi-bin/orderstatus');
+        if (!doc.querySelector('#order_status')) return;
+        const orders = asOrders(doc), s = asLoad(); if (!s.on) return;
+        const stops = orders.filter(o => /^buy(\s+to)?\s+close/i.test(o.tx) && /stop/i.test(o.type));
+        const filled = o => /bought|filled|executed/i.test(o.st) && !/partial|cancel|reject|expire/i.test(o.st);
+        // remember working stops, and which bought leg belongs to each sold leg (while both are still there)
+        const working = stops.filter(o => o.can || /\bopen\b/i.test(o.st)).filter(o => !filled(o));
+        let dirty = false;
+        for (const o of working) if (!s.work[o.id]) { s.work[o.id] = 1; dirty = true; }
+        if (working.length) {
+            const pd = await fetchDoc('/cgi-bin/acctpositions'), { pos } = parsePositions(pd);
+            for (const g of spreadGroups(pos, p => Number(p.qty.replace(/,/g, '')))) {
+                if (g.length !== 2) continue;
+                const sp = g.find(p => /^-/.test(p.qty)), lp = g.find(p => !/^-/.test(p.qty)), a = sp && optOf(sp.raw), b = lp && optOf(lp.raw);
+                if (a && b && s.mate[asKey(a)] !== b.K) { s.mate[asKey(a)] = b.K; dirty = true; }
+            }
+        }
+        if (dirty) asSave(s);
+        for (const o of stops) if (s.work[o.id] && !s.done[o.id] && filled(o)) { await asSell(o, orders); return; }
+    }
+    async function asSell(o, orders) {
+        const w = asWait[o.id] = asWait[o.id] || { tries: 0, next: 0, since: Date.now() };
+        if (Date.now() < w.next) return;
+        const what = `${o.qty}× ${o.root} ${o.K}${o.sd}`, say = (k, t) => legMsg(k, t);
+        const giveUp = why => { asSet(o.id, 'gave up'); say('err', `✖ AUTO-SELL DID NOT RUN. The stop on ${what} filled, but ${why}. Sell the bought leg yourself.`); };
+        const pm = o.st.match(/@\s*\$?\s*([\d,]*\.?\d+)/), fill = pm ? parseFloat(pm[1].replace(/,/g, '')) : NaN;
+        if (!(fill > 0)) return giveUp(`its fill price couldn't be read ("${o.st}")`);
+        if (!(o.qty >= 1)) return giveUp('its quantity couldn\'t be read');
+        if (busy || autoBusy || loop || cancelling || marketing || formShown) return formMsg('warn', `Auto-sell: the stop on ${what} filled. Waiting for the other order${formShown ? ' form to be closed' : ' to finish'}…`);
+        // what can be sold: this spread's bought leg, never more than the bought contracts no other sold leg needs
+        const pd = await fetchDoc('/cgi-bin/acctpositions');
+        if (!pd.querySelector('.positions, #option_positiontable, tr.header_total')) return;
+        const held = parsePositions(pd).pos.map(p => ({ ...optOf(p.raw), q: Number(p.qty.replace(/,/g, '')) })).filter(p => p.root === o.root && p.exp === o.exp && p.sd === o.sd);
+        const K = asLoad().mate[asKey(o)], leg = K === undefined ? null : held.find(p => p.K === K && p.q > 0);
+        if (K === undefined) return giveUp('its bought leg isn\'t known');
+        const sells = orders.filter(x => x.can && /^sell(\s+to)?\s+close/i.test(x.tx) && x.root === o.root && x.exp === o.exp && x.sd === o.sd);
+        const sum = (a, f) => a.reduce((t, x) => t + f(x), 0);
+        const spare = sum(held, p => p.q) - sum(sells, x => x.qty || 0);
+        const qty = Math.min(o.qty, leg ? leg.q - sum(sells.filter(x => x.K === K), x => x.qty || 0) : 0, spare);
+        if (!(qty >= 1)) {                               // Positions can lag behind the fill
+            if (Date.now() - w.since > AS_POS_WAIT_MS) return giveUp('Positions shows no spare bought contracts to sell');
+            return formMsg('warn', `Auto-sell: the stop on ${what} filled @ ${fill}. Waiting for Positions to update…`);
+        }
+        const tick = fill >= 3 ? 0.1 : 0.05, price = Math.max(tick, Math.round(fill / tick) * tick).toFixed(2);
+        const name = `SELL CLOSE ${qty}× ${o.root} ${K}${o.sd} exp ${o.exp}, LIMIT ${price}, Day`;
+        let sending = false;
+        busy = true; setButtons(false); lastFill = null;
+        try {
+            say('warn', `Auto-sell: the stop on ${what} filled @ ${fill}. Placing ${name}…`);
+            await orderForm(true);
+            if (F$('#opt_choice').val() !== 'SO') setVal('#opt_choice', 'SO');
+            await waitFor(() => F$('#optionsB_0').is(':visible'), 5000, 'Single Order form');
+            const opt = F$('#option_transactionType1 option').toArray().find(x => /sell.*close/i.test(x.textContent));
+            const l = { root: o.root, exp: o.exp, K, sd: o.sd, qty, otype: 'limit', price, tx: opt ? opt.value : 'SC' };
+            await fillStop(l);
+            checkSingle(l);
+            if (!asLoad().on) throw new Error('Auto-sell was turned off');
+            asSet(o.id, 'sending'); sending = true;      // from here on it is never tried again: no double orders
+            await previewAndSend();
+            asSet(o.id, 'sent');
+            say('ok', `✔ AUTO-SELL SENT: ${name}. (The stop on ${what} filled @ ${fill}.) Check Order Status.`);
+        } catch (e) {
+            log('auto-sell error', e);
+            if (sending) say('err', `✖ AUTO-SELL NOT CONFIRMED: ${name}: ${e.message}. It won't be tried again — check Order Status.`);
+            else if (++w.tries >= AS_TRIES) giveUp(e.message);
+            else { w.next = Date.now() + 5000; formMsg('err', `Auto-sell: ${e.message}. Trying again (${w.tries + 1} of ${AS_TRIES})…`); }
+        } finally { busy = false; setButtons(true); loadOrders(); }
+    }
+
     /* ---------- 4) Order Form panel: what is on the Firstrade form in the hidden frame right now ----------
        It only reads the form; filling, Preview and Send are done by the code above. */
     const formLog = [];
@@ -1811,6 +1924,8 @@
         $('<div id="fth-box-form" class="fth-box fth-rs fth-lbox"><div class="fth-h fth-hd">Order Form · <span id="fth-fstage">not open</span></div><div id="fth-fview"></div><div id="fth-fmsg"></div></div>').appendTo(dock());
         setupResize();
         setupCollapse();
+        $('#fth-as').on('click', asToggle); asButton();
+        setInterval(asTick, AS_POLL_MS);
         $('#fth-form').on('click', async () => { if (formShown) return showForm(false); try { await orderForm(); showForm(true); } catch (e) { status('✖ ' + e.message, 'err'); } });
         if (!SHOW_MAIN) panel.find('.fth-main').hide();   // 10w only for now
         $('#fth-qtysel').on('change', function () { $('#fth-qty').val(this.value); });
