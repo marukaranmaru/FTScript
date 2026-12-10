@@ -22,7 +22,7 @@
 
     function main() {
     /* ================= SETTINGS ================= */
-    const BUILD = 7;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
+    const BUILD = 8;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
     const ROOT = 'SPXW';
     const DISTANCE = 50;        // short strike distance from SPX spot
     const WIDTH = 20;           // main spread width (long = short -/+ 20), changed with wide ▲▼
@@ -1488,6 +1488,8 @@
         <div class="fth-sep"></div>
         <div id="fth-status" style="font-size:12px;min-height:16px"></div>
       </div>`).appendTo(dock());
+        // 4) empty for now
+        $('<div id="fth-box-new" class="fth-box fth-rs fth-lbox"><div class="fth-h fth-hd">New Panel</div><div id="fth-new" style="padding:6px 10px;min-height:60px;color:#777;font:13px Lato,Arial,sans-serif">Nothing here yet.</div></div>').appendTo(dock());
         setupResize();
         setupCollapse();
         $('#fth-form').on('click', async () => { if (formShown) return showForm(false); try { await orderForm(); showForm(true); } catch (e) { status('✖ ' + e.message, 'err'); } });
