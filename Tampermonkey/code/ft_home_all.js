@@ -22,7 +22,7 @@
 
     function main() {
     /* ================= SETTINGS ================= */
-    const BUILD = 19;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
+    const BUILD = 20;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
     const ROOT = 'SPXW';
     const DISTANCE = 50;        // short strike distance from SPX spot
     const WIDTH = 20;           // main spread width (long = short -/+ 20), changed with wide ▲▼
@@ -1553,8 +1553,15 @@
             legMsg('info', `Filling ${name}…`);
             await orderForm(true);
             await ensureSpreadForm();
-            const opt = (n, re) => { const o = F$('#option_transactionType' + n + ' option').toArray().find(x => re.test(x.textContent)); if (!o) throw new Error('Firstrade form has no Buy Close / Sell Close'); return o.value; };
-            c.txB = opt(CLOSE_SELS.buy, /buy.*close/i); c.txS = opt(CLOSE_SELS.sell, /sell.*close/i);
+            // Buy Close / Sell Close on the spread form: Firstrade's code (BC / SC, as on the single-order form) or the text
+            const opt = (n, code, re) => {
+                const all = F$('#option_transactionType' + n + ' option').toArray();
+                const o = all.find(x => x.value.toUpperCase() === code) || all.find(x => re.test(x.textContent.replace(/\s+/g, ' ')));
+                if (!o) throw new Error(`the spread form's leg ${n - 1} has no ${code === 'BC' ? 'Buy Close' : 'Sell Close'}. Its choices: ` +
+                    (all.map(x => `${x.value}="${x.textContent.trim()}"`).join(', ') || 'none'));
+                return o.value;
+            };
+            c.txB = opt(CLOSE_SELS.buy, 'BC', /buy.*(close|cover)/i); c.txS = opt(CLOSE_SELS.sell, 'SC', /sell.*close/i);
             const ns = [CLOSE_SELS.buy, CLOSE_SELS.sell], each = fn => ns.forEach(fn);
             setVal('#option_transactionType' + CLOSE_SELS.buy, c.txB); setVal('#option_transactionType' + CLOSE_SELS.sell, c.txS);
             each(n => setVal('#option_contracts' + n, String(c.qty), ['keyup', 'change']));
