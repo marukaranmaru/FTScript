@@ -22,7 +22,7 @@
 
     function main() {
     /* ================= SETTINGS ================= */
-    const BUILD = 9;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
+    const BUILD = 10;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
     const ROOT = 'SPXW';
     const DISTANCE = 50;        // short strike distance from SPX spot
     const WIDTH = 20;           // main spread width (long = short -/+ 20), changed with wide ▲▼
@@ -38,8 +38,8 @@
     const LOOP_MAX = 20;          // ↻ loop: hard cap on orders per run
     const LOOP_SEND_WAIT_S = 180; // ↻ loop: how long to wait for you to click Send Order on each preview
     const STOP_PRICE = '1.00';  // stop price for the Buy Close stop on every sold leg
-    const STOP_PER = 120;       // cash needed per spread to buy back the sold leg at the stop: $1.20 x 100
-    // Max Contracts = (cash - reserve) / margin per spread, where
+    const STOP_PER = 220;       // stop-loss cash kept per spread: 2 x $1.10 x 100
+    // Max Contracts = (start-of-day cash - reserve) / margin per spread, where
     // reserve = the larger of: one spread's margin (so the other side can still be opened)
     //                      or: the stop-loss cash for all the spreads you can open that day (STOP_PER each)
     /* ============================================ */
