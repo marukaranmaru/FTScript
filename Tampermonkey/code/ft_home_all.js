@@ -22,7 +22,7 @@
 
     function main() {
     /* ================= SETTINGS ================= */
-    const BUILD = 21;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
+    const BUILD = 22;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
     const ROOT = 'SPXW';
     const DISTANCE = 50;        // short strike distance from SPX spot
     const WIDTH = 20;           // main spread width (long = short -/+ 20), changed with wide ▲▼
@@ -38,10 +38,11 @@
     const LOOP_MAX = 20;          // ↻ loop: hard cap on orders per run
     const LOOP_SEND_WAIT_S = 180; // ↻ loop: how long to wait for you to click Send Order on each preview
     const STOP_PRICE = '1.00';  // stop price for the Buy Close stop on every sold leg
-    const STOP_PER = 220;       // stop-loss cash kept per spread: 2 x $1.10 x 100
+    const STOP_PER = 220;       // stop-loss cash kept per contract: 2 x $1.10 x 100
+    const MIN_RESERVE = 2000;   // cash always kept back, at least
     // Max Contracts = (start-of-day cash - reserve) / margin per spread, where
-    // reserve = the larger of: one spread's margin (so the other side can still be opened)
-    //                      or: the stop-loss cash for all the spreads you can open that day (STOP_PER each)
+    // reserve = the larger of: MIN_RESERVE
+    //                      or: the stop-loss cash for all the contracts you can open that day (STOP_PER each)
     /* ============================================ */
 
     const $ = window.jQuery;
@@ -972,8 +973,8 @@
         const W = SHOW_MAIN ? Math.max(width, WIDTH2) : WIDTH2;
         const per = W * 100;                                  // margin per W-wide spread
         let n = Math.max(0, Math.floor(cash / per));
-        while (n > 0 && n * per + Math.max(per, STOP_PER * n) > cash + 1e-9) n--;
-        return { W, baseAllowed: n, reserve: Math.max(per, STOP_PER * n) };
+        while (n > 0 && n * per + Math.max(MIN_RESERVE, STOP_PER * n) > cash + 1e-9) n--;
+        return { W, baseAllowed: n, reserve: Math.max(MIN_RESERVE, STOP_PER * n) };
     }
     // returns null if OK, otherwise the reason this order would break the limit
     function limitCheck(side, w, qty) {
@@ -1019,8 +1020,8 @@
         const block = (w, cls) => {
             const margin = w * 100, f = W / w;
             const allowed = baseAllowed * f;
-            const why = reserve > W * 100 ? 'stops for ' + baseAllowed + ' × $' + STOP_PER : 'one spread for the other side';
-            return `<div class="fth-pl ${cls}" title="Max = (cash − reserve ${money(reserve)}) ÷ ${money(W * 100)} margin per ${W}w spread. Reserve = the larger of one spread's margin or $${STOP_PER} stop cash per spread; now: ${why}.">` +
+            const why = reserve > MIN_RESERVE ? 'stops for ' + baseAllowed + ' × $' + STOP_PER : 'the minimum reserve';
+            return `<div class="fth-pl ${cls}" title="Max = (cash − reserve ${money(reserve)}) ÷ ${money(W * 100)} margin per ${W}w spread. Reserve = the larger of ${money(MIN_RESERVE)} or $${STOP_PER} stop cash per contract; now: ${why}.">` +
                 `<b class="fth-plw">${w}w</b> Max Contracts <b class="fth-num" style="color:#0d47a1">${allowed}</b> <span style="color:#888">${w === W ? `(reserve ${money(reserve)})` : `(= ${baseAllowed} × ${W}w)`}</span><br>` +
                 sideLine('P', w, allowed) + '<br>' + sideLine('C', w, allowed) + `</div>`;
         };
@@ -1029,7 +1030,7 @@
         el.html(`<div class="fth-cash"><b class="fth-cv">Cash ==&gt;</b> <b>${c2(cash)}</b> <span style="color:${cashChg >= 0 ? '#1b5e20' : '#b71c1c'}">${cashChg >= 0 ? '+' : '−'}${c2(cashChg)}</span> = <span style="color:#000">${c2(cashNow)}</span>${ref}</div>` +
             // the Max Contracts calculation, spelled out for review
             `<div class="fth-cash" style="font-size:11px;color:#555;border-top:1px dashed #e0d9a8">` +
-            `Reserve = max(${money(W * 100)} other side, ${baseAllowed} × $${STOP_PER} stops = ${money(STOP_PER * baseAllowed)}) = <b>${money(reserve)}</b><br>` +
+            `Reserve = max(${money(MIN_RESERVE)} minimum, ${baseAllowed} × $${STOP_PER} stops = ${money(STOP_PER * baseAllowed)}) = <b>${money(reserve)}</b><br>` +
             `Max ${W}w = (${money(cash)} − ${money(reserve)}) ÷ ${money(W * 100)} = ${((cash - reserve) / (W * 100)).toFixed(2)} → <b>${baseAllowed}</b></div>` +
             (SHOW_MAIN ? block(width, 'fth-b1') + (WIDTH2 !== width ? block(WIDTH2, 'fth-b2') : '') : block(WIDTH2, 'fth-b2')));
     }
