@@ -22,7 +22,7 @@
 
     function main() {
     /* ================= SETTINGS ================= */
-    const BUILD = 2;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
+    const BUILD = 3;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
     const ROOT = 'SPXW';
     const DISTANCE = 50;        // short strike distance from SPX spot
     const WIDTH = 20;           // main spread width (long = short -/+ 20), changed with wide ▲▼
@@ -980,7 +980,8 @@
             #fth-dock #fth-pos .O0 td{background:#fff}#fth-dock #fth-pos .O1 td{background:#eee}
             /* Positions: taller panel, roomier rows than Order Status */
             #fth-dock #fth-box-pos{min-height:32vh}
-            #fth-dock #fth-pos{max-height:45vh;font-size:13px}
+            #fth-dock #fth-pos{max-height:45vh;font-size:14px}
+            #fth-dock #fth-pos table{width:min(100%,650px)}
             #fth-dock #fth-pos th{padding:5px 10px;font-size:13px}
             #fth-dock #fth-pos td{padding:6px 10px;line-height:17px}
             #fth-dock #fth-pos tr.gs td{border-top:1px solid #90a4ae}
