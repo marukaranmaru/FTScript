@@ -22,7 +22,7 @@
 
     function main() {
     /* ================= SETTINGS ================= */
-    const BUILD = 3;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
+    const BUILD = 4;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
     const ROOT = 'SPXW';
     const DISTANCE = 50;        // short strike distance from SPX spot
     const WIDTH = 20;           // main spread width (long = short -/+ 20), changed with wide ▲▼
@@ -984,6 +984,7 @@
             #fth-dock #fth-pos table{width:min(100%,650px)}
             #fth-dock #fth-pos th{padding:5px 10px;font-size:13px}
             #fth-dock #fth-pos td{padding:6px 10px;line-height:17px}
+            #fth-dock .fth-spotline{padding:4px 10px;font:13px/20px Lato,Arial,sans-serif}
             #fth-dock #fth-pos tr.gs td{border-top:1px solid #90a4ae}
             #fth-dock #fth-pos .fth-legf{font-size:11px;line-height:16px;padding:0 8px}
             #fth-dock #fth-pos .fth-tot{padding:6px 10px 0}
@@ -991,7 +992,8 @@
             #fth-dock #fth-legmsg{white-space:pre-line;border-top:1px solid #cfd8dc;margin-top:2px;padding:2px 6px 0;font:600 12px sans-serif}
           </style>
           <div id="fth-box-orders" class="fth-box fth-rs fth-lbox"><div class="fth-h">Order Status <b id="fth-build" title="Build number: goes up by 1 with every change" style="background:#16406f;color:#fff;border-radius:3px;padding:0 5px">#${BUILD}</b> · <span id="fth-otime">loading…</span> <span id="fth-orders-refresh" class="fth-refresh" role="img" aria-label="Order Status idle" title="Order Status idle">↻</span></div><div id="fth-orders" class="fth-list" style="max-height:9vh"></div><div id="fth-omsg"></div></div>
-          <div id="fth-box-pos" class="fth-box fth-rs fth-lbox"><div class="fth-h">Positions · <span id="fth-ptime">loading…</span> <span id="fth-positions-refresh" class="fth-refresh" role="img" aria-label="Positions idle" title="Positions idle">↻</span></div><div id="fth-pos" class="fth-list"></div>
+          <div id="fth-box-pos" class="fth-box fth-rs fth-lbox"><div class="fth-h">Positions · <span id="fth-ptime">loading…</span> <span id="fth-positions-refresh" class="fth-refresh" role="img" aria-label="Positions idle" title="Positions idle">↻</span></div><div class="fth-spotline">SPX spot <b id="fth-spot" style="font-size:16px">…</b>
+               <b id="fth-chg" style="font-size:13px;margin-left:4px"></b> <span id="fth-src" style="color:#777;font-size:11px">loading…</span></div><div id="fth-pos" class="fth-list"></div>
             <div id="fth-legmsg" style="display:none"></div></div>
         </div>`).appendTo('body');
         $(`<div id="fth-formbar" style="display:none;position:fixed;left:16px;right:16px;top:16px;height:32px;z-index:99999;background:#1565c0;color:#fff;
@@ -1168,6 +1170,21 @@
         }
         return groups;
     }
+    // Away column: points from the SPX spot to each sold leg. Filled in separately from the table, so the moving
+    // spot price doesn't redraw the F / P buttons every second.
+    function distCell(p, leg) {
+        const m = leg && p.raw.match(/^SPXW?\s+\S+\s+([\d.]+)\s+(Call|Put)/i);
+        return m ? `<b class="fth-dist" data-k="${parseFloat(m[1])}" data-sd="${m[2][0].toUpperCase()}"></b>` : '';
+    }
+    function updateDist() {
+        const spot = curSpot;
+        $('#fth-pos .fth-dist').each(function () {
+            if (!(spot > 1000)) return void $(this).text('…');
+            const K = Number(this.dataset.k), away = this.dataset.sd === 'P' ? spot - K : K - spot, isItm = away <= 0;
+            $(this).text(isItm ? 'ITM ' + Math.abs(away).toFixed(1) : away.toFixed(1)).css('color', isItm ? '#b71c1c' : '#222')
+                .attr('title', `${Math.abs(away).toFixed(2)} points ${isItm ? 'in the money' : 'from SPX spot'}`);
+        });
+    }
     function renderPositions(doc) {
         const { pos, totals } = parsePositions(doc), qn = p => Number(p.qty.replace(/,/g, ''));
         const plCol = v => /^\+/.test(v) ? '#1b5e20' : /^-/.test(v) ? '#b71c1c' : '#222';
@@ -1181,15 +1198,16 @@
                 if (li === 0) g.shade = count[k]++ % 2;
                 const btn = (send, t, tip) => `<button class="fth-legf${send ? ' send' : ''}" data-send="${send}" data-sym="${esc(p.raw)}" data-qty="${-qn(p)}" title="${tip}">${t}</button>`;
                 html += `<tr class="${k}${g.shade}${li === 0 && gi > 0 ? ' gs' : ''}"><td>${esc(p.sym)}</td><td class="r"><b style="color:${qn(p) < 0 ? '#b71c1c' : '#1b5e20'}">${esc(p.qty)}</b></td>` +
-                    `<td class="r">${esc(p.cost)}</td><td class="r">${esc(p.bid)}</td><td class="r">${esc(p.ask)}</td><td class="r"><b style="color:${plCol(p.pl)}">${esc(p.pl)}</b></td><td>` +
+                    `<td class="r">${esc(p.cost)}</td><td class="r">${esc(p.bid)}</td><td class="r">${esc(p.ask)}</td><td class="r">${distCell(p, leg)}</td><td class="r"><b style="color:${plCol(p.pl)}">${esc(p.pl)}</b></td><td>` +
                     (leg ? btn(0, 'F', 'F: fill a Buy Close stop for this leg in the background (not sent)') +
                            btn(1, 'P', 'P: fill AND SEND a Buy Close stop for this leg, in the background') : '') + '</td></tr>';
             }));
-            html = `<table><thead><tr>${['Symbol', 'Qty', 'Cost', 'Bid', 'Ask', 'P/L', 'Action'].map((h, i) => `<th${i > 0 && i < 6 ? ' class="r"' : ''}>${h}</th>`).join('')}</tr></thead><tbody>${html}</tbody></table>`;
+            html = `<table><thead><tr>${['Symbol', 'Qty', 'Cost', 'Bid', 'Ask', 'Away', 'P/L', 'Action'].map((h, i) => `<th${i > 0 && i < 7 ? ' class="r"' : ''}>${h}</th>`).join('')}</tr></thead><tbody>${html}</tbody></table>`;
             for (const t of totals)
                 html += `<div class="fth-tot"><b>${esc(t.name)}</b>  P/L <b style="color:${plCol(t.pl)}">${esc(t.pl)}</b> · day ${esc(t.day)} · MV ${esc(t.mv)}</div>`;
         }
         setList('#fth-pos', html);
+        updateDist();
         $('#fth-ptime').text(clock());
     }
     function legMsg(kind, msg) {
@@ -1238,7 +1256,7 @@
         $('#fth-spot').text(s.spot.toFixed(2)).css('color', col);
         $('#fth-chg').text(isNaN(s.chg) ? '' : (up ? '▲ +' : down ? '▼ ' : '') + s.chg.toFixed(2) +
                            (isNaN(s.pct) ? '' : ' (' + (s.pct > 0 ? '+' : '') + s.pct.toFixed(2) + '%)')).css('color', col);
-        $('#fth-src').text(s.src.replace('$', '')); recompute();
+        $('#fth-src').text(s.src.replace('$', '')); recompute(); updateDist();
     }
     // automatic sell strike: quote every strike from just out of the money to AUTO_RANGE away,
     // then take the FARTHEST sell strike where (sell bid - buy ask) for the 20w spread >= Credit box (default 0.05)
@@ -1398,7 +1416,7 @@
         if (spotBusy || document.hidden || !onHome()) return;
         spotBusy = true; refreshActivity('place', true);
         try { const s = await getSpot();
-              if (s) showSpot(s); else { $('#fth-spot, #fth-chg').css('color', '#999'); $('#fth-src').text('quote not available (stale)'); } }
+              if (s) showSpot(s); else { $('#fth-spot, #fth-chg, #fth-pos .fth-dist').css('color', '#999'); $('#fth-src').text('quote not available (stale)'); } }
         finally { spotBusy = false; refreshActivity('place', false); }
     }
 
@@ -1409,10 +1427,6 @@
         <div style="font-weight:700;color:#1565c0">Place Order <span id="fth-place-refresh" class="fth-refresh" role="img" aria-label="Place Order idle" title="Place Order idle">↻</span> <button id="fth-form" title="Show / hide the Firstrade order form" style="float:right;font:600 11px sans-serif;cursor:pointer">Form</button></div>
         <div class="fth-sep"></div>
         <div id="fth-plan" class="fth-plan"><div class="fth-cash">Cash balance: loading…</div></div>
-        <div class="fth-sep"></div>
-        <div>SPX spot <b id="fth-spot" style="font-size:14px">…</b>
-             <b id="fth-chg" style="font-size:12px;margin-left:4px"></b>
-             <span id="fth-src" style="color:#777;font-size:11px">loading…</span></div>
         <div class="fth-sep"></div>
         <div style="white-space:nowrap">Contracts <span class="fth-combo"><input id="fth-qty" value="${DEFAULT_QTY}"><select id="fth-qtysel" title="pick contracts">${
                  qtyOptions(MAX_QTY)}</select></span>
