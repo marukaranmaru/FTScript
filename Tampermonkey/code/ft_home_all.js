@@ -22,7 +22,7 @@
 
     function main() {
     /* ================= SETTINGS ================= */
-    const BUILD = 1;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
+    const BUILD = 2;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
     const ROOT = 'SPXW';
     const DISTANCE = 50;        // short strike distance from SPX spot
     const WIDTH = 20;           // main spread width (long = short -/+ 20), changed with wide ▲▼
@@ -978,9 +978,14 @@
             #fth-dock #fth-pos .P0 td{background:#fff0ef}#fth-dock #fth-pos .P1 td{background:#f9d0cd}
             #fth-dock #fth-pos .C0 td{background:#eff9f0}#fth-dock #fth-pos .C1 td{background:#cbe9cd}
             #fth-dock #fth-pos .O0 td{background:#fff}#fth-dock #fth-pos .O1 td{background:#eee}
+            /* Positions: taller panel, roomier rows than Order Status */
+            #fth-dock #fth-box-pos{min-height:32vh}
+            #fth-dock #fth-pos{max-height:45vh;font-size:13px}
+            #fth-dock #fth-pos th{padding:5px 10px;font-size:13px}
+            #fth-dock #fth-pos td{padding:6px 10px;line-height:17px}
             #fth-dock #fth-pos tr.gs td{border-top:1px solid #90a4ae}
-            #fth-dock #fth-pos .fth-legf{font-size:10px;line-height:13px;padding:0 6px}
-            #fth-dock #fth-pos .fth-tot{padding:1px 4px 0}
+            #fth-dock #fth-pos .fth-legf{font-size:11px;line-height:16px;padding:0 8px}
+            #fth-dock #fth-pos .fth-tot{padding:6px 10px 0}
             #fth-dock #fth-omsg{display:none;white-space:pre-line;padding:2px 6px 0;font:600 12px sans-serif}
             #fth-dock #fth-legmsg{white-space:pre-line;border-top:1px solid #cfd8dc;margin-top:2px;padding:2px 6px 0;font:600 12px sans-serif}
           </style>
