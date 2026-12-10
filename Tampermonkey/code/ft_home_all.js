@@ -22,7 +22,7 @@
 
     function main() {
     /* ================= SETTINGS ================= */
-    const BUILD = 16;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
+    const BUILD = 17;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
     const ROOT = 'SPXW';
     const DISTANCE = 50;        // short strike distance from SPX spot
     const WIDTH = 20;           // main spread width (long = short -/+ 20), changed with wide ▲▼
@@ -70,14 +70,9 @@
         const cf = cancelFrame && cancelFrame.isConnected ? cancelFrame : null, fr = frame && frame.isConnected ? frame : null;
         if (fr) hideOldPanel();
         const $slot = $('#fth-fslot'), was = $slot.hasClass('used'); $slot.toggleClass('used', !!(cf || fr));
-        if (!was && (cf || fr)) setTimeout(openFormPanel, 0);      // the panel just grew: keep all of it in view
         // only as tall as the form needs (140-340 px), unless you dragged the panel to a size of your own
         if (fr && !cf) try { const m = fr.contentDocument.getElementById('maincontent'), h = m ? Math.max(140, Math.min(340, Math.round(m.scrollHeight * .9) + 16)) : 200;
             if (Math.abs(h - (parseFloat($slot[0].style.height) || 0)) > 8) $slot.css('height', h + 'px'); } catch (e) {}
-        // while an order is being worked on (and once when it's done) keep the panel in view
-        const act = busy || autoBusy || cancelling;
-        if ((act || wasActive) && (cf || fr) && !formShown) { const b = document.getElementById('fth-box-form'); if (b) b.scrollIntoView({ block: 'nearest' }); }
-        wasActive = act;
         let spot = null;
         if (!formShown && onHome() && $slot.is(':visible')) {
             const r = $slot[0].getBoundingClientRect(), b = $('#fth-box-form')[0].getBoundingClientRect();
@@ -93,7 +88,7 @@
         }
         if (cf) put(cf, spot || off, '0');
     }
-    let resizing = false, wasActive = false;
+    let resizing = false;
     // Make Firstrade's page compact inside the panel: the site header / menus are moved aside (not display:none, so
     // nothing that checks visibility changes) and the order form gets the whole width. Anything order-related stays.
     function compactFrame(f, on) {
@@ -113,10 +108,9 @@
             }
         } catch (e) { log('compact form', e); }
     }
-    function openFormPanel() {              // unfold the Order Form panel and bring it into view
+    function openFormPanel() {              // unfold the Order Form panel (the page is never scrolled)
         const b = document.getElementById('fth-box-form'); if (!b || formShown) return;
         b.classList.remove('fth-min'); placeFrames();
-        b.scrollIntoView({ block: 'nearest' });
     }
     function closeForm() { showForm(false); if (frame) frame.remove(); frame = null; }
     // FT Spread Order's own panel must not show inside the frame: it would be a second set of live order buttons
