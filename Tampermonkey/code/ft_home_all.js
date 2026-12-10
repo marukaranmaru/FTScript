@@ -22,7 +22,7 @@
 
     function main() {
     /* ================= SETTINGS ================= */
-    const BUILD = 14;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
+    const BUILD = 15;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
     const ROOT = 'SPXW';
     const DISTANCE = 50;        // short strike distance from SPX spot
     const WIDTH = 20;           // main spread width (long = short -/+ 20), changed with wide ▲▼
@@ -58,11 +58,65 @@
     function showForm(on) {
         formShown = !!(on && frame && frame.isConnected);
         if (formShown) hideOldPanel();
-        if (frame) Object.assign(frame.style, formShown
-            ? { left: '16px', top: '48px', width: 'calc(100vw - 32px)', height: 'calc(100vh - 64px)' }
-            : { left: '-3000px', top: '0', width: '1200px', height: '900px' });
+        placeFrames();
         $('#fth-dock').css('display', !formShown && onHome() ? 'flex' : 'none');
         $('#fth-formbar').css('display', formShown ? 'flex' : 'none');
+    }
+    // Where the frames are: full size (Form button), over the slot in the Order Form panel, or off-screen.
+    // They stay children of <body> (moving an iframe in the page reloads it) and are only positioned over the slot.
+    let cancelFrame = null;                 // Firstrade's Order Status page while an order is being cancelled
+    function placeFrames() {
+        const off = { left: '-3000px', top: '0', width: '1200px', height: '900px', zIndex: 99998, clipPath: 'none', pointerEvents: 'auto' };
+        const cf = cancelFrame && cancelFrame.isConnected ? cancelFrame : null, fr = frame && frame.isConnected ? frame : null;
+        if (fr) hideOldPanel();
+        const $slot = $('#fth-fslot'), was = $slot.hasClass('used'); $slot.toggleClass('used', !!(cf || fr));
+        if (!was && (cf || fr)) setTimeout(openFormPanel, 0);      // the panel just grew: keep all of it in view
+        // only as tall as the form needs (140-340 px), unless you dragged the panel to a size of your own
+        if (fr && !cf) try { const m = fr.contentDocument.getElementById('maincontent'), h = m ? Math.max(140, Math.min(340, Math.round(m.scrollHeight * .9) + 16)) : 200;
+            if (Math.abs(h - (parseFloat($slot[0].style.height) || 0)) > 8) $slot.css('height', h + 'px'); } catch (e) {}
+        // while an order is being worked on (and once when it's done) keep the panel in view
+        const act = busy || autoBusy || cancelling;
+        if ((act || wasActive) && (cf || fr) && !formShown) { const b = document.getElementById('fth-box-form'); if (b) b.scrollIntoView({ block: 'nearest' }); }
+        wasActive = act;
+        let spot = null;
+        if (!formShown && onHome() && $slot.is(':visible')) {
+            const r = $slot[0].getBoundingClientRect(), b = $('#fth-box-form')[0].getBoundingClientRect();
+            const cut = { t: Math.max(0, b.top - r.top, -r.top), b: Math.max(0, r.bottom - b.bottom, r.bottom - innerHeight), l: 0, r: Math.max(0, r.right - b.right) };
+            if (r.height - cut.t - cut.b > 4) spot = { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', zIndex: 100000,
+                clipPath: `inset(${cut.t}px ${cut.r}px ${cut.b}px ${cut.l}px)`, pointerEvents: busy || autoBusy || cancelling || resizing ? 'none' : 'auto' };
+        }
+        const put = (f, st, css) => { Object.assign(f.style, st, { borderWidth: css }); };
+        if (fr) {
+            if (formShown) put(fr, { ...off, left: '16px', top: '48px', width: 'calc(100vw - 32px)', height: 'calc(100vh - 64px)' }, '2px');
+            else put(fr, spot && !cf ? spot : off, '0');
+            compactFrame(fr, !!spot && !formShown);
+        }
+        if (cf) put(cf, spot || off, '0');
+    }
+    let resizing = false, wasActive = false;
+    // Make Firstrade's page compact inside the panel: the site header / menus are moved aside (not display:none, so
+    // nothing that checks visibility changes) and the order form gets the whole width. Anything order-related stays.
+    function compactFrame(f, on) {
+        try {
+            const d = f.contentDocument, main = d && d.getElementById('maincontent'); if (!main || !d.head) return;
+            d.documentElement.classList.toggle('fth-c', on);
+            if (d.getElementById('fth-cs')) return;
+            const st = d.createElement('style'); st.id = 'fth-cs';
+            st.textContent = 'html.fth-c{zoom:.85}html.fth-c .fth-aside{position:absolute!important;left:-99999px!important;right:auto!important;top:0!important}' +
+                'html.fth-c .fth-wide{margin:0!important;padding:0!important;width:100%!important;max-width:none!important;min-width:0!important;float:none!important}html.fth-c #maincontent{padding:0 6px!important}';
+            d.head.appendChild(st);
+            const keep = '#opt_choice,#optionorderpageerror,.msg_bg,#sp_preview,#sp_confirmed,#optionsB_0,#optionsB_1,[id^="option_"],[id^="optionorder"]';
+            for (let e = main; e && e !== d.body; e = e.parentElement) {
+                e.classList.add('fth-wide');
+                for (const x of e.parentElement.children)
+                    if (x !== e && !/^(SCRIPT|STYLE|LINK)$/.test(x.tagName) && x.getClientRects().length && !x.matches(keep) && !x.querySelector(keep)) x.classList.add('fth-aside');
+            }
+        } catch (e) { log('compact form', e); }
+    }
+    function openFormPanel() {              // unfold the Order Form panel and bring it into view
+        const b = document.getElementById('fth-box-form'); if (!b || formShown) return;
+        b.classList.remove('fth-min'); placeFrames();
+        b.scrollIntoView({ block: 'nearest' });
     }
     function closeForm() { showForm(false); if (frame) frame.remove(); frame = null; }
     // FT Spread Order's own panel must not show inside the frame: it would be a second set of live order buttons
@@ -75,6 +129,7 @@
     }
     async function orderForm(fresh) {       // order page loaded and ready; fresh = always reload it
         frameUsed = Date.now();
+        setTimeout(openFormPanel, 0);
         if (fresh) closeForm();
         if (!frame || !frame.isConnected) {
             frame = document.createElement('iframe');
@@ -706,7 +761,7 @@
     async function previewAndWaitForSend() {       // open Preview, then wait for YOU to click Send Order
         const side = F$('#option_callputtype3_put').prop('checked') ? 'P' : 'C';
         await openPreview(side);
-        showForm(true);                                // you check it and click Send Order there
+        openFormPanel();                               // you check it and click Send Order there
         const t0 = Date.now();
         while (Date.now() - t0 < LOOP_SEND_WAIT_S * 1000) {
             if (loop && loop.stop) return 'stopped';
@@ -1040,8 +1095,10 @@
             #fth-dock #fth-fview td.x{border-left:1px solid #cfd8dc;font-weight:700}
             #fth-dock #fth-fview .fth-fnote{padding:2px 10px;color:#777}
             #fth-dock #fth-fview .fth-fprev{padding:3px 10px;color:#37474f;font-size:12px;line-height:15px;max-height:60px;overflow:auto;border-bottom:1px solid #e1e6ec}
-            #fth-dock #fth-fmsg{padding:2px 10px 0;font:600 12px/15px Lato,Arial,sans-serif;white-space:pre-line;max-height:78px;overflow-y:auto}
-            #fth-dock .fth-sized #fth-fmsg{max-height:none;flex:1 1 auto!important;min-height:0}
+            #fth-dock #fth-fmsg{padding:2px 10px 0;font:600 12px/15px Lato,Arial,sans-serif;white-space:pre-line;max-height:48px;overflow-y:auto}
+            #fth-dock #fth-fslot{display:none}
+            #fth-dock #fth-fslot.used{display:block;height:320px;margin:4px 6px 12px;border-top:1px solid #cfd8dc;background:#fff}
+            #fth-dock .fth-sized #fth-fslot.used{height:auto!important;min-height:140px;flex:1 1 auto!important}
             #fth-dock #fth-fmsg:empty{display:none}
             /* click a panel's title bar to fold / unfold it */
             #fth-dock .fth-hd{cursor:pointer;user-select:none}
@@ -1066,7 +1123,7 @@
         $(`<div id="fth-formbar" style="display:none;position:fixed;left:16px;right:16px;top:16px;height:32px;z-index:99999;background:#1565c0;color:#fff;
              align-items:center;justify-content:space-between;padding:0 10px;box-sizing:border-box;font:700 13px sans-serif">
              <span>Firstrade order form — check it and click Send Order yourself</span><button id="fth-formx" style="cursor:pointer">✕ Hide</button></div>`).appendTo('body');
-        $('#fth-formx').on('click', () => showForm(false));
+        $('#fth-formx').on('click', () => { showForm(false); openFormPanel(); });
         $('#fth-orders').on('click', '.fth-order-c', function () { cancelClick(this.dataset.id, this.dataset.what); });
         $('#fth-orders').on('click', '.fth-order-e', function () { editOpen(this.dataset); });
         $('#fth-slask').on('click', '.s', slFill).on('click', '.x', () => $('#fth-slask').hide()).on('keydown', '.p', e => { if (e.key === 'Enter') slFill(); });
@@ -1089,6 +1146,7 @@
             if ($(e.target).closest('button').length) return;        // a button in the title bar
             const box = this.parentElement, m = minLoad(), on = !box.classList.contains('fth-min');
             box.classList.toggle('fth-min', on);
+            placeFrames();
             if (on) m[box.id] = 1; else delete m[box.id];
             try { localStorage.setItem(MIN_KEY, JSON.stringify(m)); } catch (err) {}
         });
@@ -1113,9 +1171,9 @@
             box.addEventListener('mousedown', e => {
                 if (!onGrip(box, e)) return;
                 if (!box.style.height) rsApply(box, box.offsetHeight);   // freeze the automatic height, then the drag changes it
-                dragging = true;
+                dragging = resizing = true; placeFrames();
             });
-            window.addEventListener('mouseup', () => { if (dragging) { dragging = false; rsSave(box); } });
+            window.addEventListener('mouseup', () => { if (dragging) { dragging = resizing = false; rsSave(box); placeFrames(); } });
             box.addEventListener('dblclick', e => { if (onGrip(box, e)) { rsApply(box, 0); rsSave(box); } });
         });
     }
@@ -1166,13 +1224,15 @@
         const fr = document.createElement('iframe');                 // its own frame: works while an order is being placed
         fr.name = FRAME + '-cancel';
         fr.src = '/cgi-bin/main#/cgi-bin/orderstatus';
-        Object.assign(fr.style, { position: 'fixed', left: '-3000px', top: '0', width: '1200px', height: '900px', border: '0' });
+        Object.assign(fr.style, { position: 'fixed', left: '-3000px', top: '0', width: '1200px', height: '900px', border: '0', background: '#fff' });
         try {
             document.body.appendChild(fr);
+            cancelFrame = fr; openFormPanel();
             const d = () => fr.contentWindow.document;
             await waitFor(() => d().getElementById(id), 15000, 'that order on Order Status');
             await sleep(500);                                        // let Firstrade attach its click handlers
             const row = d().getElementById(id);
+            if (row) fr.contentWindow.scrollTo(0, row.getBoundingClientRect().top + fr.contentWindow.scrollY - 60);
             const link = row && row.querySelector('.can');
             if (!link) throw new Error('Firstrade shows no Cancel for this order (already filled or cancelled?)');
             link.click();
@@ -1196,7 +1256,7 @@
         } catch (e) {
             orderMsg('err', `✖ ${sent ? 'Cancel not confirmed' : 'NOT cancelled'}: ${what} — ${e.message}${sent ? '\nCheck Order Status.' : ''}`);
             log('cancel error', e);
-        } finally { cancelling = null; fr.remove(); loadOrders(); }
+        } finally { cancelling = null; fr.remove(); cancelFrame = null; placeFrames(); loadOrders(); }
     }
     /* M = market: cancel this order and place the same one at Market. E = edit: the same with a new quantity, type or
        price. Two clicks each, single-leg closing orders only.
@@ -1405,13 +1465,13 @@
                 const leg = qn(p) < 0 && /^\S+\s+\d\d\/\d\d\/\d{4}\s+[\d.]+\s+(Call|Put)/i.test(p.raw);
                 const m = p.raw.match(/\s(Call|Put)\b/i), k = m ? m[1][0].toUpperCase() : 'O';
                 if (li === 0) g.shade = count[k]++ % 2;
-                const btn = (send, t, tip) => `<button class="fth-legf${send === 1 ? ' send' : ''}" data-send="${send}" data-sym="${esc(p.raw)}" data-qty="${-qn(p)}" title="${tip}">${t}</button>`;
+                const btn = (send, t, tip, red) => `<button class="fth-legf${red ? ' send' : ''}" data-send="${send}" data-sym="${esc(p.raw)}" data-qty="${-qn(p)}" title="${tip}">${t}</button>`;
                 html += `<tr class="${k}${g.shade}${li === 0 && gi > 0 ? ' gs' : ''}"><td>${esc(p.sym)}</td><td class="r"><b style="color:${qn(p) < 0 ? '#b71c1c' : '#1b5e20'}">${esc(p.qty)}</b></td>` +
                     `<td class="r" title="${esc(p.cost)}">${esc(cost2(p.cost))}</td><td class="r">${esc(p.bid)}</td><td class="r">${esc(p.ask)}</td><td class="r">${distCell(p, leg)}</td><td class="r"><b style="color:${plCol(p.pl)}">${esc(p.pl)}</b></td><td>` +
                     (leg ? btn(0, 'SL $' + Number(STOP_PRICE), `Fill a Buy Close STOP ${STOP_PRICE} for this sold leg on the order form (not sent)`) +
                            btn('ask', 'SL?', 'Asks for the stop price, then fills a Buy Close STOP for this sold leg (not sent)') +
-                           btn('cs', 'CS', 'Close Spread: fills an order closing both legs of this spread at a net debit (not sent)') +
-                           btn('csm', 'CSM', 'Close Spread Market: fills an order closing both legs of this spread at MARKET (not sent)') : '') + '</td></tr>';
+                           btn('cs', 'CS', 'Close Spread: fills an order closing both legs of this spread at a 0.05 debit (not sent)') +
+                           btn('csm', 'CSM', 'Close Spread now: closes both legs of this spread and SENDS the order in one click. Debit = sold leg ask - bought leg bid + 0.10', true) : '') + '</td></tr>';
             }));
             html = `<table><thead><tr>${['Symbol', 'Qty', 'Cost', 'Bid', 'Ask', 'Away', 'P/L', 'Action'].map((h, i) => `<th${i > 0 && i < 7 ? ' class="r"' : ''}>${h}</th>`).join('')}</tr></thead><tbody>${html}</tbody></table>`;
         }
@@ -1424,7 +1484,9 @@
         $('#fth-legmsg').show().text(msg).css('color', { ok: '#1b5e20', err: '#b71c1c' }[kind] || '#1565c0');
     }
     // F / P on a sold leg: Buy Close STOP for that leg, on a fresh order form in the frame. F = fill only, P = fill and SEND.
-    // CS / CSM: fill an order that closes both legs of the spread (CS: net debit, CSM: Market), on the spread form in the frame. Not sent.
+    // CS: fill an order that closes both legs of the spread at a CS_DEBIT net debit, not sent.
+    // CSM: the same at (sold leg ask - bought leg bid + CSM_EXTRA), and SEND it.
+    const CS_DEBIT = 0.05, CSM_EXTRA = 0.10;
     const CLOSE_SELS = { buy: 2, sell: 3 };              // leg 1 of the form = Buy Close the sold option, leg 2 = Sell Close the bought one
     function checkCloseSpread(c) {
         if (F$('#opt_choice').val() !== 'SP') throw new Error('not on the Spread form');
@@ -1436,13 +1498,14 @@
             }
             if (!F$(`#option_callputtype${n}_${c.sd === 'P' ? 'put' : 'call'}`).prop('checked')) throw new Error('put/call not set');
         }
-        const r = typeRadio(c.mkt ? 'market' : 'debit', '#limittype_C3');
-        if (!r || !r.checked) throw new Error((c.mkt ? 'Market' : 'Net Debit') + ' not selected');
-        if (!c.mkt && fVal('input[name="netprice_sp"]') !== c.price) throw new Error('price not set');
+        const r = typeRadio('debit', '#limittype_C3');
+        if (!r || !r.checked) throw new Error('Net Debit not selected');
+        if (fVal('input[name="netprice_sp"]') !== c.price) throw new Error('price not set');
     }
-    async function closeSpread(raw, mkt) {
+    async function closeSpread(raw, send) {
         if (busy || autoBusy || loop) return legMsg('err', '✖ Another order is in progress — try again when it finishes.');
         busy = true; setButtons(false); lastFill = null;
+        let sending = false;
         try {
             legMsg('info', 'Reading the spread from Positions…');
             const { pos } = parsePositions(await fetchDoc('/cgi-bin/acctpositions')), qn = p => Number(p.qty.replace(/,/g, ''));
@@ -1451,12 +1514,22 @@
             const parse = p => { const m = p.raw.match(/^(\S+)\s+(\d\d\/\d\d\/\d{4})\s+([\d.]+)\s+(Call|Put)/i); return { root: m[1].toUpperCase(), exp: m[2], K: parseFloat(m[3]), sd: m[4][0].toUpperCase(), q: qn(p) }; };
             const s = parse(g.find(p => qn(p) < 0)), l = parse(g.find(p => qn(p) > 0));
             if (-s.q !== l.q) throw new Error(`the legs don't match: sold ${-s.q}, bought ${l.q}`);
-            // CS price = what it costs now: ask of the sold leg - bid of the bought leg, rounded up to 0.05
-            const ask = parseFloat(g.find(p => qn(p) < 0).ask), bid = parseFloat(g.find(p => qn(p) > 0).bid);
-            if (!mkt && isNaN(ask - bid)) throw new Error('no bid/ask for these legs on Positions');
-            const price = mkt ? '' : Math.max(0.05, Math.ceil((ask - bid) * 20 - 1e-6) / 20).toFixed(2);
-            const c = { root: s.root, exp: s.exp, sd: s.sd, qty: l.q, short: s.K, long: l.K, mkt, price };
-            const name = `CLOSE SPREAD at ${mkt ? 'MARKET' : price + ' DEBIT'}: BUY CLOSE ${c.short}${c.sd} / SELL CLOSE ${c.long}${c.sd}, ${c.qty}× ${c.root} exp ${c.exp}`;
+            let debit = CS_DEBIT, how = '';
+            if (send) {                                  // live quotes for today's SPXW, else the ones on Positions
+                let ask = parseFloat(g.find(p => qn(p) < 0).ask), bid = parseFloat(g.find(p => qn(p) > 0).bid);
+                if (s.root === ROOT && s.exp === todayET()) {
+                    const [a, b] = await Promise.all([optQuote(s.sd, s.K), optQuote(l.sd, l.K)]);
+                    if (!isNaN(a.ask)) ask = a.ask;
+                    if (!isNaN(b.bid)) bid = b.bid;
+                }
+                if (!(ask > 0) || !(bid >= 0)) throw new Error('no bid/ask for these legs');
+                debit = Math.max(0.05, Math.ceil((ask - bid + CSM_EXTRA) * 20 - 1e-6) / 20);
+                how = ` (ask ${ask.toFixed(2)} − bid ${bid.toFixed(2)} + ${CSM_EXTRA.toFixed(2)})`;
+                if (debit >= Math.abs(s.K - l.K)) throw new Error(`the quotes look wrong: a ${debit.toFixed(2)} debit on a ${Math.abs(s.K - l.K)}-wide spread`);
+            }
+            const price = debit.toFixed(2);
+            const c = { root: s.root, exp: s.exp, sd: s.sd, qty: l.q, short: s.K, long: l.K, price };
+            const name = `CLOSE SPREAD at ${price} DEBIT${how}: BUY CLOSE ${c.short}${c.sd} / SELL CLOSE ${c.long}${c.sd}, ${c.qty}× ${c.root} exp ${c.exp}`;
             legMsg('info', `Filling ${name}…`);
             await orderForm(true);
             await ensureSpreadForm();
@@ -1478,16 +1551,32 @@
             each(n => pick(`#option_callputtype${n}_${c.sd === 'P' ? 'put' : 'call'}`));
             await formSettled(6000);
             for (const n of ns) if (F$('#option_strike' + n).val() !== K[n]) { await waitFor(() => hasOpt('#option_strike' + n, K[n]), 6000, 'strike ' + K[n]); setVal('#option_strike' + n, K[n]); }
-            const r = typeRadio(mkt ? 'market' : 'debit', '#limittype_C3');
-            if (!r) throw new Error(`could not find "${mkt ? 'Market' : 'Net Debit'}" on the Firstrade spread form`);
+            const r = typeRadio('debit', '#limittype_C3');
+            if (!r) throw new Error('could not find "Net Debit" on the Firstrade spread form');
             pick(r);
-            if (!mkt) setVal('input[name="netprice_sp"]', c.price, ['keyup', 'change']);
+            setVal('input[name="netprice_sp"]', c.price, ['keyup', 'change']);
             await sleep(300);
             checkCloseSpread(c);
             const stops = await openStops().catch(() => null), st = c.root === ROOT && c.exp === todayET() && stops ? stops[legKey(c.sd, c.short)] : 0;
-            legMsg('ok', `✔ Filled (not sent): ${name}.\nAll fields checked. Click Form on the Place Order panel to preview and send it.` +
-                (st ? '\n⚠ The sold leg still has a working stop: cancel it first (C on Order Status), or Firstrade may reject this order.' : ''));
-        } catch (e) { legMsg('err', '✖ Close spread not filled: ' + e.message); log('close spread error', e); }
+            const warn = st ? '\n⚠ The sold leg still has a working stop: cancel it (C on Order Status), or Firstrade may reject this order.' : '';
+            if (!send) return legMsg('ok', `✔ Filled (not sent): ${name}.\nAll fields checked. Preview and send it yourself in the Order Form panel.` + warn);
+            legMsg('info', `Previewing ${name}…`);
+            await ensureFormQuotes(c.sd);
+            checkCloseSpread(c);
+            await openPreview(c.sd);
+            checkCloseSpread(c);
+            const btn = findSend();
+            if (!btn) throw new Error('no Send Order button on the preview');
+            legMsg('info', `Sending ${name}…`);
+            sending = true;
+            btn.click();
+            const res = await waitFor(() => { const e = spErr(); if (e) return { e };
+                if (spDone() || F$('.submittedonly1').is(':visible') || F$('#optionorder_submitted_content').is(':visible')) return { ok: 1 }; },
+                15000, 'order confirmation');
+            if (res.e) throw new Error('Firstrade rejected it: ' + res.e + warn);
+            legMsg('ok', `✔ ORDER SENT: ${name}. Check Order Status for the fill.` + warn);
+            loadPositions(true);
+        } catch (e) { legMsg('err', sending ? `✖ Close spread NOT CONFIRMED: ${e.message}\nCheck Order Status before trying again.` : '✖ Close spread not sent: ' + e.message); log('close spread error', e); }
         finally { busy = false; setButtons(true); status(''); }
     }
     // SL ?: ask at what price to close the sold leg, then fill the stop (not sent)
@@ -1514,7 +1603,7 @@
             legMsg('info', `${send ? 'Placing' : 'Filling'} ${name}…`);
             await orderForm(true);
             await fillStop(leg);
-            if (!send) legMsg('ok', `✔ Filled in the background (not sent): ${name}.\nAll fields checked. Click Form on the Place Order panel to see it.`);
+            if (!send) legMsg('ok', `✔ Filled in the background (not sent): ${name}.\nAll fields checked. Preview and send it yourself in the Order Form panel.`);
             else {
                 legMsg('info', `Filled — sending ${name}…`);
                 sending = true;
@@ -1598,7 +1687,8 @@
         const pm = o.st.match(/@\s*\$?\s*([\d,]*\.?\d+)/), fill = pm ? parseFloat(pm[1].replace(/,/g, '')) : NaN;
         if (!(fill > 0)) return giveUp(`its fill price couldn't be read ("${o.st}")`);
         if (!(o.qty >= 1)) return giveUp('its quantity couldn\'t be read');
-        if (busy || autoBusy || loop || cancelling || marketing || formShown) return formMsg('warn', `Auto-sell: the stop on ${what} filled. Waiting for the other order${formShown ? ' form to be closed' : ' to finish'}…`);
+        if (busy || autoBusy || loop || cancelling || marketing || ((formShown || (frame && document.activeElement === frame)) && Date.now() - w.since < 60000))
+            return formMsg('warn', `Auto-sell: the stop on ${what} filled. Waiting for the other order to finish…`);
         // what can be sold: this spread's bought leg, never more than the bought contracts no other sold leg needs
         const pd = await fetchDoc('/cgi-bin/acctpositions');
         if (!pd.querySelector('.positions, #option_positiontable, tr.header_total')) return;
@@ -1693,6 +1783,9 @@
         } catch (e) { show('loading…', note('Waiting for the Firstrade order form…')); }
     }
     setInterval(renderForm, 300);
+    setInterval(placeFrames, 200);
+    window.addEventListener('resize', placeFrames);
+    document.addEventListener('scroll', placeFrames, true);
 
     /* ---------- 3) Place Order panel ---------- */
     let panel;
@@ -1921,7 +2014,7 @@
         <div id="fth-status" style="font-size:12px;min-height:16px"></div>
       </div>`).appendTo(dock());
         // 4) Order Form: live read-out of the Firstrade form in the hidden frame
-        $('<div id="fth-box-form" class="fth-box fth-rs fth-lbox"><div class="fth-h fth-hd">Order Form · <span id="fth-fstage">not open</span></div><div id="fth-fview"></div><div id="fth-fmsg"></div></div>').appendTo(dock());
+        $('<div id="fth-box-form" class="fth-box fth-rs fth-lbox"><div class="fth-h fth-hd">Order Form · <span id="fth-fstage">not open</span></div><div id="fth-fview"></div><div id="fth-fmsg"></div><div id="fth-fslot"></div></div>').appendTo(dock());
         setupResize();
         setupCollapse();
         $('#fth-as').on('click', asToggle); asButton();
@@ -1932,12 +2025,12 @@
         $('#fth-credit').on('change', () => setTimeout(autoScan, 100));
         $('#fth-qty').on('input', function () { const v = parseInt(this.value, 10); if (v >= 1 && v <= qtyMax()) $('#fth-qtysel').val(String(v)); });
         // OK = fill the form, then open Firstrade's Preview (you still click Send Order yourself)
-        const okClick = async (side, w) => { await fill(side, w); if (lastFill) { await waitIdle(); await preview(); showForm(true); } };
+        const okClick = async (side, w) => { await fill(side, w); if (lastFill) { await waitIdle(); await preview(); openFormPanel(); } };
         $('#fth-put').on('click', () => okClick('P'));
         $('#fth-call').on('click', () => okClick('C'));
         $('#fth-put2').on('click', () => okClick('P', WIDTH2));
         $('#fth-call2').on('click', () => okClick('C', WIDTH2));
-        $('#fth-panel').on('click', '.fth-fill', async function () { if (busy || autoBusy || loop) return; await fill($(this).data('side'), $(this).data('w') === 'main' ? width : WIDTH2); if (lastFill) showForm(true); });
+        $('#fth-panel').on('click', '.fth-fill', async function () { if (busy || autoBusy || loop) return; await fill($(this).data('side'), $(this).data('w') === 'main' ? width : WIDTH2); if (lastFill) openFormPanel(); });
         $('#fth-panel').on('click', '.fth-loop', function () { loopClick(this); });
         $('#fth-panel').on('click', '.fth-auto', function () { autoPlace($(this).data('side')); });
         $('#fth-panel').on('click', '.fth-place', function () { placeNow($(this).data('side'), $(this).data('w') === 2 || $(this).data('w') === '2' ? WIDTH2 : width); });
@@ -1981,7 +2074,7 @@
             reload();
             posTimer = setInterval(() => {
                 if (!document.hidden) reload();
-                if (busy || autoBusy || loop || formShown) frameUsed = Date.now();
+                if (busy || autoBusy || loop || formShown || (frame && document.activeElement === frame)) frameUsed = Date.now();
                 else if (frame && Date.now() - frameUsed > FRAME_IDLE_MS) closeForm();
             }, PLAN_MS);
             refreshSpot(); spotTimer = setInterval(refreshSpot, SPOT_MS);
