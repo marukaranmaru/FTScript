@@ -993,11 +993,12 @@
                 const time = (cellLines(td[0])[0] || '').split(' ')[1] || '', tx = cellLines(td[1]), qty = cellLines(td[2]), sym = cellLines(td[3]).map(shortSym);
                 const type = cellLines(td[4])[0] || '', price = cellLines(td[5])[0] || '', dur = cellLines(td[6])[0] || '';
                 const divs = [...td[8].querySelectorAll('div')].map(txt).filter(Boolean), st = divs.length ? divs : [txt(td[8])];
-                const all = st.join(' / ');
+                const all = st.filter(Boolean).join(' / ') || 'Status unavailable';
                 const col = /cancel|reject|expire/i.test(all) ? '#777' : /partial/i.test(all) ? '#e65100' : /bought|sold|filled/i.test(all) ? '#1b5e20' : '#0d47a1';
                 html += `<div style="border-bottom:1px solid #eceff1;padding:2px 0">` +
-                    tx.map((t, i) => `${pad(i ? '' : time, 9)}${pad(t, 11)}${pad(qty[i] || '', 4)}${esc(sym[i] || sym[0] || '')}`).join('\n') +
-                    `\n${pad('', 9)}${esc([type, price, dur].filter(Boolean).join(' '))} · <b style="color:${col}">${esc(all)}</b></div>`;
+                    esc(time) + ' ' +
+                    tx.map((t, i) => [t, qty[i] || '', sym[i] || sym[0] || ''].filter(Boolean).map(esc).join(' ')).join(' / ') +
+                    ` · ${esc([type, price, dur].filter(Boolean).join(' '))} · Status: <b style="color:${col}">${esc(all)}</b></div>`;
             }
             setList('#fth-orders', html || 'No orders.');
             $('#fth-otime').text(clock());
