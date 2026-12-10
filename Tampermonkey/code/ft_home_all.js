@@ -22,7 +22,7 @@
 
     function main() {
     /* ================= SETTINGS ================= */
-    const BUILD = 15;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
+    const BUILD = 16;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
     const ROOT = 'SPXW';
     const DISTANCE = 50;        // short strike distance from SPX spot
     const WIDTH = 20;           // main spread width (long = short -/+ 20), changed with wide ▲▼
@@ -1075,6 +1075,8 @@
             #fth-dock .fth-ask select{width:78px}
             #fth-dock .fth-ask button{height:22px;padding:0 10px;border:0;border-radius:3px;background:#1565c0;color:#fff;font:700 12px sans-serif;cursor:pointer}
             #fth-dock .fth-ask button.x{background:#eceff1;color:#37474f}
+            #fth-dock .fth-ask button.send{background:#7f0000}
+            #fth-dock #fth-omsg .x{margin-left:6px;height:16px;padding:0 6px;border:1px solid #b0bec5;border-radius:3px;background:#eceff1;color:#37474f;font:700 11px/14px sans-serif;cursor:pointer}
             #fth-dock .fth-ask button.armed{background:#e65100}
             #fth-dock #fth-orders .fth-order-m{cursor:pointer;padding:0 6px;border:1px solid #e65100;border-radius:3px;background:#fff;color:#e65100;font:700 10px/13px sans-serif}
             #fth-dock #fth-orders .fth-order-m.armed{background:#e65100;color:#fff}
@@ -1126,6 +1128,12 @@
         $('#fth-formx').on('click', () => { showForm(false); openFormPanel(); });
         $('#fth-orders').on('click', '.fth-order-c', function () { cancelClick(this.dataset.id, this.dataset.what); });
         $('#fth-orders').on('click', '.fth-order-e', function () { editOpen(this.dataset); });
+        $('#fth-omsg').on('click', '.x', () => {        // close the line; a waiting "Sure?" is called off too
+            $('#fth-omsg').hide();
+            cancelArm = { id: null, at: 0 }; marketArm = { id: null, at: 0 };
+            $('#fth-orders .fth-order-c.armed').removeClass('armed').text('C'); $('#fth-orders .fth-order-m.armed').removeClass('armed').text('M');
+            if (editArm) editDisarm();
+        });
         $('#fth-slask').on('click', '.s', slFill).on('click', '.x', () => $('#fth-slask').hide()).on('keydown', '.p', e => { if (e.key === 'Enter') slFill(); });
         $('#fth-oedit').on('click', '.s', editSave).on('click', '.x', () => { editDisarm(); $('#fth-oedit').hide(); $('#fth-omsg').hide(); })
             .on('input change', '.q, .t, .p', function () { editDisarm(); $('#fth-oedit .p').prop('disabled', $('#fth-oedit .t').val() === 'market'); });
@@ -1196,7 +1204,7 @@
     const cancelArmed = id => cancelArm.id === id && Date.now() - cancelArm.at < CANCEL_ARM_MS;
     const cancelBtn = (id, what) => cancelling === id ? 'cancelling…' :
         `<button type="button" class="fth-order-c${cancelArmed(id) ? ' armed' : ''}" data-id="${esc(id)}" data-what="${esc(what)}" title="Cancel this order (click twice)">${cancelArmed(id) ? 'Sure?' : 'C'}</button>`;
-    function orderMsg(kind, msg) { formMsg(kind, msg); $('#fth-omsg').show().text(msg).css('color', { ok: '#1b5e20', err: '#b71c1c', warn: '#e65100' }[kind] || '#1565c0'); }
+    function orderMsg(kind, msg) { formMsg(kind, msg); $('#fth-omsg').show().html(`<span class="t">${esc(msg)}</span> <button type="button" class="x" title="Close this line">✕</button>`).css('color', { ok: '#1b5e20', err: '#b71c1c', warn: '#e65100' }[kind] || '#1565c0'); }
     function cancelClick(id, what) {
         if (cancelling) return orderMsg('warn', 'One cancel at a time — wait for the other one to finish.');
         if (!cancelArmed(id)) {
@@ -1357,7 +1365,7 @@
             if (cancelling) throw new Error('another cancel is running');
             step = 'cancelling';
             const st = await cancelOrder(id, what);
-            if (!st) { msg = $('#fth-omsg').text(); throw new Error('the cancel was not confirmed'); }
+            if (!st) { msg = $('#fth-omsg .t').text(); throw new Error('the cancel was not confirmed'); }
             step = 'cancelled';
             if (/partial|filled|bought|sold/i.test(st)) throw new Error(`part of it filled before the cancel (${st})`);
             let left = NaN;
@@ -1469,7 +1477,7 @@
                 html += `<tr class="${k}${g.shade}${li === 0 && gi > 0 ? ' gs' : ''}"><td>${esc(p.sym)}</td><td class="r"><b style="color:${qn(p) < 0 ? '#b71c1c' : '#1b5e20'}">${esc(p.qty)}</b></td>` +
                     `<td class="r" title="${esc(p.cost)}">${esc(cost2(p.cost))}</td><td class="r">${esc(p.bid)}</td><td class="r">${esc(p.ask)}</td><td class="r">${distCell(p, leg)}</td><td class="r"><b style="color:${plCol(p.pl)}">${esc(p.pl)}</b></td><td>` +
                     (leg ? btn(0, 'SL $' + Number(STOP_PRICE), `Fill a Buy Close STOP ${STOP_PRICE} for this sold leg on the order form (not sent)`) +
-                           btn('ask', 'SL?', 'Asks for the stop price, then fills a Buy Close STOP for this sold leg (not sent)') +
+                           btn('ask', 'SL?', 'Asks for the stop price, then SENDS a Buy Close STOP for this sold leg') +
                            btn('cs', 'CS', 'Close Spread: fills an order closing both legs of this spread at a 0.05 debit (not sent)') +
                            btn('csm', 'CSM', 'Close Spread now: closes both legs of this spread and SENDS the order in one click. Debit = sold leg ask - bought leg bid + 0.10', true) : '') + '</td></tr>';
             }));
@@ -1579,17 +1587,17 @@
         } catch (e) { legMsg('err', sending ? `✖ Close spread NOT CONFIRMED: ${e.message}\nCheck Order Status before trying again.` : '✖ Close spread not sent: ' + e.message); log('close spread error', e); }
         finally { busy = false; setButtons(true); status(''); }
     }
-    // SL ?: ask at what price to close the sold leg, then fill the stop (not sent)
+    // SL?: ask at what price to close the sold leg, then fill the stop and SEND it (Send button or Enter)
     function slAsk(d) {
         $('#fth-legmsg').hide();
         $('#fth-slask').data({ sym: d.sym, qty: Number(d.qty) }).html(`<b>Stop loss</b> for ${esc(d.qty)}× ${esc(shortSym(d.sym))}: &nbsp;close at $ <input class="p" type="number" min="0.05" step="0.05" value="${STOP_PRICE}"> ` +
-            '<button type="button" class="s">Fill</button> <button type="button" class="x">✕</button>').show().find('.p').trigger('focus').trigger('select');
+            '<button type="button" class="s send">Send</button> <button type="button" class="x">✕</button>').show().find('.p').trigger('focus').trigger('select');
     }
     function slFill() {
         const $a = $('#fth-slask'), p = Number($a.find('.p').val());
         if (!(p > 0 && Math.abs(p * 100 - Math.round(p * 100)) < 1e-6)) return legMsg('err', '✖ Enter a price like 1.00.');
         $a.hide();
-        legOrder($a.data('sym'), $a.data('qty'), false, p.toFixed(2));
+        legOrder($a.data('sym'), $a.data('qty'), true, p.toFixed(2));
     }
     async function legOrder(raw, qty, send, price = STOP_PRICE) {
         if (busy || autoBusy || loop) return legMsg('err', '✖ Another order is in progress — try again when it finishes.');
