@@ -957,7 +957,7 @@
         $(`<div id="fth-dock" style="position:fixed;left:16px;right:16px;bottom:16px;z-index:99999;
              max-height:calc(100vh - 32px);overflow-y:auto;display:flex;flex-direction:column;gap:8px">
           <style>#fth-dock .fth-refresh{display:inline-block;margin-left:4px;color:#90a4ae;font-size:14px;line-height:1;vertical-align:middle}#fth-dock .fth-refresh.active{color:#1565c0;animation:fth-refresh-spin .6s linear infinite}@keyframes fth-refresh-spin{to{transform:rotate(360deg)}}@media (prefers-reduced-motion:reduce){#fth-dock .fth-refresh.active{animation:none;color:#1565c0}}</style>
-          <style>#fth-orders table{border-collapse:collapse;width:100%;white-space:nowrap}#fth-orders th,#fth-orders td{padding:2px 12px 2px 0;text-align:left;vertical-align:top}#fth-orders th{color:#777;font-weight:600}#fth-orders tbody tr{border-bottom:1px solid #eceff1}</style>
+          <style>#fth-dock #fth-orders .fth-orders-table{border-collapse:collapse;table-layout:fixed;width:100%;min-width:1200px;white-space:nowrap}#fth-dock #fth-orders .fth-orders-table th,#fth-dock #fth-orders .fth-orders-table td{padding:2px 12px 2px 0;text-align:left;vertical-align:top;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#fth-dock #fth-orders .fth-orders-table th{color:#777;font-weight:600}#fth-dock #fth-orders .fth-orders-table tbody tr{border-bottom:1px solid #eceff1}</style>
           <style>#fth-dock .fth-box{flex-shrink:0;background:#fff;border:2px solid #1565c0;border-radius:8px;padding:8px 12px;box-shadow:0 2px 10px rgba(0,0,0,.3);box-sizing:border-box;color:#222}#fth-dock .fth-h{font:700 13px sans-serif;color:#1565c0;margin-bottom:4px}#fth-dock .fth-list{font:12px Consolas,Menlo,monospace;white-space:pre;max-height:18vh;overflow:auto}#fth-dock .fth-legf{font:700 11px sans-serif;padding:0 6px;line-height:16px;border:1px solid #b71c1c;border-radius:3px;background:#fff;color:#b71c1c;cursor:pointer}#fth-dock .fth-legf.send{margin-left:3px;border:0;background:#7f0000;color:#fff}</style>
           <div class="fth-box"><div class="fth-h">Order Status · <span id="fth-otime">loading…</span> <span id="fth-orders-refresh" class="fth-refresh" role="img" aria-label="Order Status idle" title="Order Status idle">↻</span></div><div id="fth-orders" class="fth-list"></div></div>
           <div class="fth-box"><div class="fth-h">Positions · <span id="fth-ptime">loading…</span> <span id="fth-positions-refresh" class="fth-refresh" role="img" aria-label="Positions idle" title="Positions idle">↻</span></div><div id="fth-pos" class="fth-list"></div>
@@ -999,12 +999,12 @@
                 const divs = [...td[8].querySelectorAll('div')].map(txt).filter(Boolean), st = divs.length ? divs : [txt(td[8])];
                 const all = st.filter(Boolean).join(' / ') || 'Status unavailable';
                 const col = /cancel|reject|expire/i.test(all) ? '#777' : /partial/i.test(all) ? '#e65100' : /bought|sold|filled/i.test(all) ? '#1b5e20' : '#0d47a1';
-                const joined = values => esc(values.filter(Boolean).join(' / '));
-                rows += `<tr><td>${esc(dateTime)}</td><td>${joined(tx)}</td><td>${joined(qty)}</td><td>${joined(sym)}</td>` +
-                    `<td>${esc(type)}</td><td>${esc(price)}</td><td>${esc(dur)}</td><td>${esc(instruction)}</td>` +
-                    `<td><b style="color:${col}">${esc(all)}</b></td></tr>`;
+                const values = [dateTime, tx.filter(Boolean).join(' / '), qty.filter(Boolean).join(' / '),
+                                sym.filter(Boolean).join(' / '), type, price, dur, instruction, all];
+                rows += '<tr>' + values.map((value, i) => `<td title="${esc(value)}">` +
+                    (i === 8 ? `<b style="color:${col}">${esc(value)}</b>` : esc(value)) + '</td>').join('') + '</tr>';
             }
-            setList('#fth-orders', rows ? `<table><thead><tr><th>Date/Time</th><th>Transaction</th><th>Quantity</th><th>Symbol</th><th>Type</th><th>Price</th><th>Duration</th><th>Instr.</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table>` : 'No orders.');
+            setList('#fth-orders', rows ? `<table class="fth-orders-table"><colgroup><col style="width:160px"><col style="width:200px"><col style="width:80px"><col style="width:210px"><col style="width:110px"><col style="width:80px"><col style="width:80px"><col style="width:100px"><col style="width:260px"></colgroup><thead><tr><th>Date/Time</th><th>Transaction</th><th>Quantity</th><th>Symbol</th><th>Type</th><th>Price</th><th>Duration</th><th>Instr.</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table>` : 'No orders.');
             $('#fth-otime').text(clock());
         } catch (e) { setList('#fth-orders', `<span style="color:#b71c1c">✖ ${esc(e.message)}</span>`); log('orders', e); }
         finally { ordersBusy = false; refreshActivity('orders', false); }
