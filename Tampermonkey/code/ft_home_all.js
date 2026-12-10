@@ -22,7 +22,7 @@
 
     function main() {
     /* ================= SETTINGS ================= */
-    const BUILD = 8;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
+    const BUILD = 9;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
     const ROOT = 'SPXW';
     const DISTANCE = 50;        // short strike distance from SPX spot
     const WIDTH = 20;           // main spread width (long = short -/+ 20), changed with wide ▲▼
@@ -983,6 +983,16 @@
             #fth-dock #fth-pos{max-height:45vh;font-size:14px}
             #fth-dock #fth-pos th{padding:5px 10px;font-size:13px}
             #fth-dock #fth-pos td{padding:3px 10px;line-height:17px}
+            #fth-dock #fth-box-form{min-height:0}
+            #fth-dock #fth-fview{font:13px/17px Lato,Arial,sans-serif;font-variant-numeric:tabular-nums;overflow-x:auto}
+            #fth-dock #fth-fview table{width:100%}
+            #fth-dock #fth-fview th{position:static;padding:1px 10px}
+            #fth-dock #fth-fview td{padding:2px 10px}
+            #fth-dock #fth-fview td.x{border-left:1px solid #cfd8dc;font-weight:700}
+            #fth-dock #fth-fview .fth-fnote{padding:2px 10px;color:#777}
+            #fth-dock #fth-fview .fth-fprev{padding:3px 10px;color:#37474f;font-size:12px;line-height:15px;max-height:60px;overflow:auto;border-bottom:1px solid #e1e6ec}
+            #fth-dock #fth-fmsg{padding:2px 10px 0;font:600 12px/15px Lato,Arial,sans-serif;white-space:pre-line}
+            #fth-dock #fth-fmsg:empty{display:none}
             /* click a panel's title bar to fold / unfold it */
             #fth-dock .fth-hd{cursor:pointer;user-select:none}
             #fth-dock .fth-hd::before{content:'▾';display:inline-block;width:14px}
@@ -1234,6 +1244,7 @@
         $('#fth-ptime').text(clock());
     }
     function legMsg(kind, msg) {
+        formMsg(kind, msg);
         $('#fth-legmsg').show().text(msg).css('color', { ok: '#1b5e20', err: '#b71c1c' }[kind] || '#1565c0');
     }
     // F / P on a sold leg: Buy Close STOP for that leg, on a fresh order form in the frame. F = fill only, P = fill and SEND.
@@ -1263,9 +1274,54 @@
         } finally { busy = false; setButtons(true); status(''); }
     }
 
+    /* ---------- 4) Order Form panel: what is on the Firstrade form in the hidden frame right now ----------
+       It only reads the form; filling, Preview and Send are done by the code above. */
+    function formMsg(kind, msg) {       // the latest message of F / OK / P / Auto / SLOrder
+        if (msg) $('#fth-fmsg').text(msg).css('color', { ok: '#1b5e20', err: '#b71c1c', warn: '#e65100' }[kind] || '#1565c0');
+    }
+    const fSel = sel => { const o = F$(sel + ' option:selected'); return o.length ? orderText(o.text()) : ''; };
+    const fVal = sel => orderText(F$(sel).val());
+    const fChecked = sel => F$(sel).length > 0 && F$(sel).prop('checked');
+    function formLeg(n) {
+        const side = fChecked(`#option_callputtype${n}_put`) ? 'P' : fChecked(`#option_callputtype${n}_call`) ? 'C' : '', K = parseFloat(fVal('#option_strike' + n));
+        return { act: fSel('#option_transactionType' + n), qty: fVal('#option_contracts' + n), sym: fVal('#option_underlyingsymbol' + n).toUpperCase(),
+                 exp: fVal('#option_expdate' + n), K, side, quote: K > 0 && side ? legQuoted(K, side) : null };
+    }
+    function renderForm() {
+        if (!panel || !onHome() || document.hidden) return;
+        const show = (stage, html) => { $('#fth-fstage').text(stage); setList('#fth-fview', html); };
+        const note = t => `<div class="fth-fnote">${esc(t)}</div>`;
+        if (!frame || !frame.isConnected) return show('not open', note('Click F, OK or P and the order shows here.'));
+        try {
+            if (!F$('#opt_choice').length) return show('opening…', note('Opening the Firstrade order form…'));
+            const choice = F$('#opt_choice').val(), single = choice === 'SO';
+            if (choice !== 'SP' && !single) return show('open', note('Form is open, no order on it yet.'));
+            const vis = sel => F$(sel).is(':visible');
+            const stage = vis('#sp_confirmed') || vis('.submittedonly1') || vis('#optionorder_submitted_content') ? 'ORDER SENT'
+                : findSend() || vis('.previewonly1') || vis('#optionorder_preview_content') || vis('#option_preview_submitOrder1') ? 'PREVIEW (not sent)'
+                : busy || autoBusy ? 'filling…' : 'on the form (not sent)';
+            const legs = (single ? [1] : [2, 3]).map(formLeg);
+            const stop = single && fChecked('#option_priceType3');
+            const price = single ? (stop ? 'Stop ' + (fVal('#option_stopPrice1') || '—') : 'not a stop order')
+                                 : (fVal('input[name="netprice_sp"]') || '—') + (fChecked('#limittype_C3') ? ' credit' : '');
+            const rows = legs.map((l, i) => {
+                const sell = /sell/i.test(l.act);
+                return `<tr><td><b style="color:${sell ? '#b71c1c' : '#1b5e20'}">${esc(l.act || '—')}</b></td><td class="r">${esc(l.qty || '—')}</td><td>${esc(l.sym || '—')}</td><td>${esc(l.exp || '—')}</td>` +
+                    `<td class="r"><b>${l.K > 0 ? l.K : '—'}</b></td><td>${l.side === 'P' ? 'Put' : l.side === 'C' ? 'Call' : '—'}</td><td>${l.quote === null ? '—' : l.quote ? '<span style="color:#1b5e20">✔ loaded</span>' : 'waiting…'}</td>` +
+                    (i ? '' : `<td class="x" rowspan="${legs.length}">${single ? 'Single' : 'Spread'}</td><td class="x" rowspan="${legs.length}">${esc(price)}</td>` +
+                              `<td class="x" rowspan="${legs.length}">${single ? esc(fSel('#option_duration1') || '—') : '—'}</td>`) + '</tr>';
+            }).join('');
+            const err = spErr(), prev = vis('#sp_preview') ? orderText(F$('#sp_preview')[0].innerText).slice(0, 900) : '';
+            show(stage, `<table><thead><tr>${['Action', 'Qty', 'Symbol', 'Expiry', 'Strike', 'Type', 'Quote', 'Order', 'Price', 'Duration'].map((h, i) => `<th${i === 1 || i === 4 ? ' class="r"' : ''}>${h}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table>` +
+                (prev ? `<div class="fth-fprev">${esc(prev)}</div>` : '') + (err ? `<div class="fth-fprev" style="color:#b71c1c">${esc(err)}</div>` : ''));
+        } catch (e) { show('loading…', note('Waiting for the Firstrade order form…')); }
+    }
+    setInterval(renderForm, 300);
+
     /* ---------- 3) Place Order panel ---------- */
     let panel;
     function status(msg, kind) {
+        formMsg(kind, msg);
         const c = { ok: '#1b5e20', err: '#b71c1c', warn: '#e65100' }[kind] || '#333';
         $('#fth-status').text(msg).css({ color: c, 'white-space': 'pre-line' });
     }
@@ -1488,8 +1544,8 @@
         <div class="fth-sep"></div>
         <div id="fth-status" style="font-size:12px;min-height:16px"></div>
       </div>`).appendTo(dock());
-        // 4) empty for now
-        $('<div id="fth-box-new" class="fth-box fth-rs fth-lbox"><div class="fth-h fth-hd">New Panel</div><div id="fth-new" style="padding:6px 10px;min-height:60px;color:#777;font:13px Lato,Arial,sans-serif">Nothing here yet.</div></div>').appendTo(dock());
+        // 4) Order Form: live read-out of the Firstrade form in the hidden frame
+        $('<div id="fth-box-form" class="fth-box fth-rs fth-lbox"><div class="fth-h fth-hd">Order Form · <span id="fth-fstage">not open</span></div><div id="fth-fview"></div><div id="fth-fmsg"></div></div>').appendTo(dock());
         setupResize();
         setupCollapse();
         $('#fth-form').on('click', async () => { if (formShown) return showForm(false); try { await orderForm(); showForm(true); } catch (e) { status('✖ ' + e.message, 'err'); } });
