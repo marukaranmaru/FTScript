@@ -22,7 +22,7 @@
 
     function main() {
     /* ================= SETTINGS ================= */
-    const BUILD = 20;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
+    const BUILD = 21;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
     const ROOT = 'SPXW';
     const DISTANCE = 50;        // short strike distance from SPX spot
     const WIDTH = 20;           // main spread width (long = short -/+ 20), changed with wide ▲▼
@@ -1090,6 +1090,7 @@
             #fth-dock #fth-panel>:not(.fth-hd):not(style){margin-left:12px;margin-right:12px}
             #fth-dock #fth-panel>#fth-plan{margin-top:7px}
             #fth-dock #fth-box-form{min-height:0}
+            #fth-dock #fth-fslot.used+#fth-fview{border-top:1px solid #cfd8dc}
             #fth-dock #fth-fview{font:13px/17px Lato,Arial,sans-serif;font-variant-numeric:tabular-nums;overflow-x:auto}
             #fth-dock #fth-fview table{width:100%}
             #fth-dock #fth-fview th{position:static;padding:1px 10px}
@@ -1099,7 +1100,7 @@
             #fth-dock #fth-fview .fth-fprev{padding:3px 10px;color:#37474f;font-size:12px;line-height:15px;max-height:60px;overflow:auto;border-bottom:1px solid #e1e6ec}
             #fth-dock #fth-fmsg{padding:2px 10px 0;font:600 12px/15px Lato,Arial,sans-serif;white-space:pre-line;max-height:48px;overflow-y:auto}
             #fth-dock #fth-fslot{display:none}
-            #fth-dock #fth-fslot.used{display:block;height:320px;margin:4px 6px 12px;border-top:1px solid #cfd8dc;background:#fff}
+            #fth-dock #fth-fslot.used{display:block;height:320px;margin:4px 6px 6px;border-top:1px solid #cfd8dc;background:#fff}
             #fth-dock .fth-sized #fth-fslot.used{height:auto!important;min-height:140px;flex:1 1 auto!important}
             #fth-dock #fth-fmsg:empty{display:none}
             /* click a panel's title bar to fold / unfold it */
@@ -2042,7 +2043,7 @@
         <div id="fth-status" style="font-size:12px;min-height:16px"></div>
       </div>`).appendTo(dock());
         // 4) Order Form: live read-out of the Firstrade form in the hidden frame
-        $('<div id="fth-box-form" class="fth-box fth-rs fth-lbox"><div class="fth-h fth-hd">Order Form · <span id="fth-fstage">not open</span></div><div id="fth-fview"></div><div id="fth-fmsg"></div><div id="fth-fslot"></div></div>').appendTo(dock());
+        $('<div id="fth-box-form" class="fth-box fth-rs fth-lbox"><div class="fth-h fth-hd">Order Form · <span id="fth-fstage">not open</span></div><div id="fth-fslot"></div><div id="fth-fview"></div><div id="fth-fmsg"></div></div>').appendTo(dock());
         setupResize();
         setupCollapse();
         $('#fth-as').on('click', asToggle); asButton();
