@@ -957,7 +957,7 @@
         $(`<div id="fth-dock" style="position:fixed;left:16px;right:16px;top:0;z-index:99999;
              max-height:100vh;overflow-y:auto;display:flex;flex-direction:column;gap:8px">
           <style>#fth-dock .fth-refresh{display:inline-block;margin-left:4px;color:#90a4ae;font-size:14px;line-height:1;vertical-align:middle}#fth-dock .fth-refresh.active{color:#1565c0;animation:fth-refresh-spin .6s linear infinite}@keyframes fth-refresh-spin{to{transform:rotate(360deg)}}@media (prefers-reduced-motion:reduce){#fth-dock .fth-refresh.active{animation:none;color:#1565c0}}</style>
-          <style>#fth-dock #fth-orders{font:13px/18px Lato,Arial,sans-serif}#fth-dock #fth-orders .fth-orders-table{border-collapse:collapse;width:auto;white-space:nowrap}#fth-dock #fth-orders .fth-orders-table th,#fth-dock #fth-orders .fth-orders-table td{padding:3px 5px;text-align:left;vertical-align:top}#fth-dock #fth-orders .fth-orders-table th{position:sticky;top:0;background:#20528f;color:#fff;font-weight:700}#fth-dock #fth-orders .fth-orders-table td{color:#333;border-bottom:1px solid #ddd}#fth-dock #fth-orders .fth-orders-table tbody tr:nth-child(odd) td{background:#fff}#fth-dock #fth-orders .fth-orders-table tbody tr:nth-child(even) td{background:#eee}#fth-dock #fth-orders .fth-orders-table .r{text-align:right}#fth-dock #fth-orders .fth-orders-table .s{color:#0b62b5}#fth-dock #fth-orders .fth-order-c.armed{background:#b71c1c;color:#fff}#fth-dock #fth-omsg{display:none;white-space:pre-line;margin-top:5px;font:600 12px sans-serif}#fth-dock #fth-pos{font:13px/18px Lato,Arial,sans-serif;white-space:normal}#fth-dock #fth-pos table{border-collapse:collapse;width:100%;white-space:nowrap}#fth-dock #fth-pos th{position:sticky;top:0;background:#20528f;color:#fff;text-align:left;padding:3px 5px}#fth-dock #fth-pos td{padding:3px 5px;color:#222;border-bottom:1px solid #ddd}#fth-dock #fth-pos .P0 td{background:#fff0ef}#fth-dock #fth-pos .P1 td{background:#f9d0cd}#fth-dock #fth-pos .C0 td{background:#eff9f0}#fth-dock #fth-pos .C1 td{background:#cbe9cd}#fth-dock #fth-pos .O0 td{background:#fff}#fth-dock #fth-pos .O1 td{background:#eee}#fth-dock #fth-orders .fth-order-c{cursor:pointer;padding:0 7px;border:1px solid #b71c1c;border-radius:3px;background:#fff;color:#b71c1c;font:700 11px/16px sans-serif}</style>
+          <style>#fth-dock #fth-orders{font:13px/18px Lato,Arial,sans-serif}#fth-dock #fth-orders .fth-orders-table{border-collapse:collapse;width:auto;white-space:nowrap}#fth-dock #fth-orders .fth-orders-table th,#fth-dock #fth-orders .fth-orders-table td{padding:3px 5px;text-align:left;vertical-align:top}#fth-dock #fth-orders .fth-orders-table th{position:sticky;top:0;background:#20528f;color:#fff;font-weight:700}#fth-dock #fth-orders .fth-orders-table td{color:#333;border-bottom:1px solid #ddd}#fth-dock #fth-orders .fth-orders-table tbody tr:nth-child(odd) td{background:#fff}#fth-dock #fth-orders .fth-orders-table tbody tr:nth-child(even) td{background:#eee}#fth-dock #fth-orders .fth-orders-table .r{text-align:right}#fth-dock #fth-orders .fth-orders-table .s{color:#0b62b5}#fth-dock #fth-orders .fth-order-c.armed{background:#b71c1c;color:#fff}#fth-dock #fth-omsg{display:none;white-space:pre-line;margin-top:5px;font:600 12px sans-serif}#fth-dock #fth-pos{font:13px/18px Lato,Arial,sans-serif;white-space:normal}#fth-dock #fth-pos table{border-collapse:collapse;width:100%;white-space:nowrap}#fth-dock #fth-pos th{position:sticky;top:0;background:#20528f;color:#fff;text-align:left;padding:3px 5px}#fth-dock #fth-pos td{padding:3px 5px;color:#222;border-bottom:1px solid #ddd}#fth-dock #fth-pos .P0 td{background:#fff0ef}#fth-dock #fth-pos .P1 td{background:#f9d0cd}#fth-dock #fth-pos .C0 td{background:#eff9f0}#fth-dock #fth-pos .C1 td{background:#cbe9cd}#fth-dock #fth-pos .O0 td{background:#fff}#fth-dock #fth-pos .O1 td{background:#eee}#fth-dock #fth-pos tr.gs td{border-top:2px solid #90a4ae}#fth-dock #fth-orders .fth-order-c{cursor:pointer;padding:0 7px;border:1px solid #b71c1c;border-radius:3px;background:#fff;color:#b71c1c;font:700 11px/16px sans-serif}</style>
           <style>#fth-dock .fth-box{flex-shrink:0;background:#fff;border:2px solid #1565c0;border-radius:8px;padding:8px 12px;box-shadow:0 2px 10px rgba(0,0,0,.3);box-sizing:border-box;color:#222}#fth-dock .fth-h{font:700 13px sans-serif;color:#1565c0;margin-bottom:4px}#fth-dock .fth-list{font:12px Consolas,Menlo,monospace;white-space:pre;max-height:18vh;overflow:auto}#fth-dock .fth-legf{font:700 11px sans-serif;padding:0 6px;line-height:16px;border:1px solid #b71c1c;border-radius:3px;background:#fff;color:#b71c1c;cursor:pointer}#fth-dock .fth-legf.send{margin-left:3px;border:0;background:#7f0000;color:#fff}#fth-dock .fth-box.fth-rs{resize:vertical;overflow:auto;min-height:60px}#fth-dock .fth-box.fth-lbox.fth-sized{display:flex;flex-direction:column}#fth-dock .fth-box.fth-lbox.fth-sized>*{flex-shrink:0}#fth-dock .fth-box.fth-lbox.fth-sized>.fth-list{max-height:none!important;flex:1 1 auto;min-height:0}</style>
           <div id="fth-box-orders" class="fth-box fth-rs fth-lbox"><div class="fth-h">Order Status · <span id="fth-otime">loading…</span> <span id="fth-orders-refresh" class="fth-refresh" role="img" aria-label="Order Status idle" title="Order Status idle">↻</span></div><div id="fth-orders" class="fth-list" style="max-height:9vh"></div><div id="fth-omsg"></div></div>
           <div id="fth-box-pos" class="fth-box fth-rs fth-lbox"><div class="fth-h">Positions · <span id="fth-ptime">loading…</span> <span id="fth-positions-refresh" class="fth-refresh" role="img" aria-label="Positions idle" title="Positions idle">↻</span></div><div id="fth-pos" class="fth-list"></div>
@@ -1117,22 +1117,43 @@
         return { pos, totals };
     }
     function posError(msg) { setList('#fth-pos', `<span style="color:#b71c1c">✖ ${esc(msg)}</span>`); }
+    // club the legs of each spread: every sold option is paired with a bought option of the same root, expiry and
+    // Put/Call (same contracts first, then the nearest strike). Returns groups in page order; unpaired legs stand alone.
+    function spreadGroups(pos, qn) {
+        const info = pos.map((p, i) => { const m = p.raw.match(/^(\S+)\s+(\d\d\/\d\d\/\d{4})\s+([\d.]+)\s+(Call|Put)/i);
+            return { i, q: qn(p), key: m ? `${m[1]}|${m[2]}|${m[4][0].toUpperCase()}` : null, K: m ? parseFloat(m[3]) : NaN }; });
+        const mate = {};
+        for (const s of info.filter(x => x.key && x.q < 0)) {
+            const longs = info.filter(x => x.key === s.key && x.q > 0 && !(x.i in mate));
+            longs.sort((a, b) => (a.q !== -s.q) - (b.q !== -s.q) || Math.abs(a.K - s.K) - Math.abs(b.K - s.K));
+            if (longs.length) { mate[s.i] = longs[0].i; mate[longs[0].i] = s.i; }
+        }
+        const groups = [], done = new Set();
+        for (const x of info) {
+            if (done.has(x.i)) continue;
+            const g = x.i in mate ? [x.i, mate[x.i]].sort((a, b) => a - b) : [x.i];
+            g.forEach(i => done.add(i));
+            groups.push(g.map(i => pos[i]));
+        }
+        return groups;
+    }
     function renderPositions(doc) {
         const { pos, totals } = parsePositions(doc), qn = p => Number(p.qty.replace(/,/g, ''));
         const plCol = v => /^\+/.test(v) ? '#1b5e20' : /^-/.test(v) ? '#b71c1c' : '#222';
         let html = '';
         if (!pos.length) html = 'No open positions.';
         else {
-            const count = { P: 0, C: 0, O: 0 };       // puts alternate two reds, calls two greens
-            for (const p of pos) {
+            const count = { P: 0, C: 0, O: 0 };       // one shade per spread: puts alternate two reds, calls two greens
+            spreadGroups(pos, qn).forEach((g, gi) => g.forEach((p, li) => {
                 const leg = qn(p) < 0 && /^\S+\s+\d\d\/\d\d\/\d{4}\s+[\d.]+\s+(Call|Put)/i.test(p.raw);
                 const m = p.raw.match(/\s(Call|Put)\b/i), k = m ? m[1][0].toUpperCase() : 'O';
+                if (li === 0) g.shade = count[k]++ % 2;
                 const btn = (send, t, tip) => `<button class="fth-legf${send ? ' send' : ''}" data-send="${send}" data-sym="${esc(p.raw)}" data-qty="${-qn(p)}" title="${tip}">${t}</button>`;
-                html += `<tr class="${k}${count[k]++ % 2}"><td>${esc(p.sym)}</td><td><b style="color:${qn(p) < 0 ? '#b71c1c' : '#1b5e20'}">${esc(p.qty)}</b></td>` +
+                html += `<tr class="${k}${g.shade}${li === 0 && gi > 0 ? ' gs' : ''}"><td>${esc(p.sym)}</td><td><b style="color:${qn(p) < 0 ? '#b71c1c' : '#1b5e20'}">${esc(p.qty)}</b></td>` +
                     `<td>${esc(p.cost)}</td><td>${esc(p.bid)}</td><td>${esc(p.ask)}</td><td><b style="color:${plCol(p.pl)}">${esc(p.pl)}</b></td><td>` +
                     (leg ? btn(0, 'F', 'F: fill a Buy Close stop for this leg in the background (not sent)') +
                            btn(1, 'P', 'P: fill AND SEND a Buy Close stop for this leg, in the background') : '') + '</td></tr>';
-            }
+            }));
             html = `<table><thead><tr>${['Symbol', 'Qty', 'Cost', 'Bid', 'Ask', 'P/L', 'Action'].map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${html}</tbody></table>`;
             for (const t of totals)
                 html += `<div style="padding:4px 5px 0"><b>${esc(t.name)}</b>  P/L <b style="color:${plCol(t.pl)}">${esc(t.pl)}</b> · day ${esc(t.day)} · MV ${esc(t.mv)}</div>`;
