@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name         FT Fill Alert
-// @version      2.2
+// @version      0.0
 // @description  Telegram alert on Firstrade fills, plus /positions /orders /fills /ping commands
 // @match        https://invest.firstrade.com/cgi-bin/main*
 // @grant        GM_getValue
