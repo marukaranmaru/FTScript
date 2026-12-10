@@ -22,7 +22,7 @@
 
     function main() {
     /* ================= SETTINGS ================= */
-    const BUILD = 5;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
+    const BUILD = 6;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
     const ROOT = 'SPXW';
     const DISTANCE = 50;        // short strike distance from SPX spot
     const WIDTH = 20;           // main spread width (long = short -/+ 20), changed with wide ▲▼
@@ -1186,6 +1186,7 @@
     }
     // placeholders only: no function behind them yet
     const TODO_BTNS = ['Stop Loss', 'Close Spread', 'Close Market'].map(t => `<button type="button" class="fth-todo" disabled title="${t}: not connected yet, does nothing">${t}</button>`).join('');
+    const cost2 = t => String(t).replace(/\d[\d,]*\.?\d*|\.\d+/, n => Number(n.replace(/,/g, '')).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));   // 2 decimals
     function renderPositions(doc) {
         const { pos } = parsePositions(doc), qn = p => Number(p.qty.replace(/,/g, ''));
         const plCol = v => /^\+/.test(v) ? '#1b5e20' : /^-/.test(v) ? '#b71c1c' : '#222';
@@ -1199,7 +1200,7 @@
                 if (li === 0) g.shade = count[k]++ % 2;
                 const btn = (send, t, tip) => `<button class="fth-legf${send ? ' send' : ''}" data-send="${send}" data-sym="${esc(p.raw)}" data-qty="${-qn(p)}" title="${tip}">${t}</button>`;
                 html += `<tr class="${k}${g.shade}${li === 0 && gi > 0 ? ' gs' : ''}"><td>${esc(p.sym)}</td><td class="r"><b style="color:${qn(p) < 0 ? '#b71c1c' : '#1b5e20'}">${esc(p.qty)}</b></td>` +
-                    `<td class="r">${esc(p.cost)}</td><td class="r">${esc(p.bid)}</td><td class="r">${esc(p.ask)}</td><td class="r">${distCell(p, leg)}</td><td class="r"><b style="color:${plCol(p.pl)}">${esc(p.pl)}</b></td><td>` +
+                    `<td class="r" title="${esc(p.cost)}">${esc(cost2(p.cost))}</td><td class="r">${esc(p.bid)}</td><td class="r">${esc(p.ask)}</td><td class="r">${distCell(p, leg)}</td><td class="r"><b style="color:${plCol(p.pl)}">${esc(p.pl)}</b></td><td>` +
                     (leg ? btn(0, 'F', 'F: fill a Buy Close stop for this leg in the background (not sent)') +
                            btn(1, 'P', 'P: fill AND SEND a Buy Close stop for this leg, in the background') +
                            TODO_BTNS : '') + '</td></tr>';
