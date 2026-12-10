@@ -1,16 +1,18 @@
-FTScript - Setting up the Firstrade Tampermonkey scripts on a new PC
-=====================================================================
-(Using Firefox instead of Chrome, or Firefox on Android? See README_Firefox.txt)
+# FTScript - Setting up the Firstrade Tampermonkey scripts on a new PC
 
+Using Firefox instead of Chrome, or Firefox on Android? See [README_Firefox.md](README_Firefox.md).
+
+```text
 Each script is a pair of files:
   - Tampermonkey/stub/xxx.user.js  = small stub you install in Tampermonkey
   - Tampermonkey/code/xxx.js       = the real code, which the stub loads from GitHub (master) with @require
 So you only install the four .user.js stubs. Code changes pushed to master
 reach every PC automatically (Tampermonkey re-downloads the @require file).
+```
 
+## STEP 1 - Install Tampermonkey in Chrome
 
-STEP 1 - Install Tampermonkey in Chrome
----------------------------------------
+```text
 1. Sign in to Chrome with your usual profile.
 2. Install the Tampermonkey extension from the Chrome Web Store.
 3. Go to chrome://extensions, click "Details" under Tampermonkey and turn ON
@@ -18,37 +20,35 @@ STEP 1 - Install Tampermonkey in Chrome
    (If you don't see that toggle, turn ON "Developer mode" at the top right
    of chrome://extensions instead.)
    Without this, the scripts install but never run.
+```
 
+## STEP 2 - Install the four scripts
 
-STEP 2 - Install the four scripts
----------------------------------
+```text
 Open each link in Chrome. Tampermonkey shows an install page - click "Install".
+```
 
-  1) FT Auto Login   (one-click login, opens tabs, auto-refresh Positions / Order Status)
-     https://raw.githubusercontent.com/marukaranmaru/FTScript/master/Tampermonkey/stub/ft_auto_login.user.js
+- **[Install FT Auto Login](https://raw.githubusercontent.com/marukaranmaru/FTScript/master/Tampermonkey/stub/ft_auto_login.user.js)** - one-click login, opens tabs, auto-refresh Positions / Order Status
+- **[Install FT Spread Order](https://raw.githubusercontent.com/marukaranmaru/FTScript/master/Tampermonkey/stub/ft_order.user.js)** - SPXW 0DTE credit spread panel on the Options page
+- **[Install FT Fill Alert](https://raw.githubusercontent.com/marukaranmaru/FTScript/master/Tampermonkey/stub/ft_fill_alert.user.js)** - Telegram alerts on fills + short-leg bid alert, /positions /orders /fills /ping
+- **[Install FT Home All](https://raw.githubusercontent.com/marukaranmaru/FTScript/master/Tampermonkey/stub/ft_home_all.user.js)** - Order Status, Positions and Place Order panels on the Home page
 
-  2) FT Spread Order (SPXW 0DTE credit spread panel on the Options page)
-     https://raw.githubusercontent.com/marukaranmaru/FTScript/master/Tampermonkey/stub/ft_order.user.js
-
-  3) FT Fill Alert   (Telegram alerts on fills + short-leg bid alert, /positions /orders /fills /ping)
-     https://raw.githubusercontent.com/marukaranmaru/FTScript/master/Tampermonkey/stub/ft_fill_alert.user.js
-
-  4) FT Home All     (Order Status, Positions and Place Order panels on the Home page)
-     https://raw.githubusercontent.com/marukaranmaru/FTScript/master/Tampermonkey/stub/ft_home_all.user.js
-
+```text
 Check the Tampermonkey dashboard: all four should be listed and enabled.
+```
 
+## STEP 3 - Create the FLogin bookmark
 
-STEP 3 - Create the FLogin bookmark
------------------------------------
+```text
 Add a bookmark named  FLogin  with this URL:
      https://invest.firstrade.com/cgi-bin/login#autologin
 Clicking it logs in and opens the market tabs plus Home, Balances, Order Status,
 Positions and Options.
+```
 
+## STEP 4 - Enter your saved settings again
 
-STEP 4 - Enter your saved settings again
-----------------------------------------
+```text
 Tampermonkey stores these values per PC - they do NOT copy over.
 
   FT Auto Login:
@@ -65,10 +65,11 @@ Tampermonkey stores these values per PC - they do NOT copy over.
     - Alerts only run while an Order Status tab is open, 9:25-16:30 ET, Mon-Fri.
 
   FT Spread Order and FT Home All: nothing to enter.
+```
 
+## STEP 5 - Check it works
 
-STEP 5 - Check it works
------------------------
+```text
   - FLogin logs in and opens all tabs.
   - Positions and Order Status tabs show the Auto-refresh button (ON).
   - The Options page shows the spread order panel (buttons at bottom-left).
@@ -111,10 +112,11 @@ STEP 5 - Check it works
     The panel prints this calculation under the cash line.
   - The Home page shows the three FT Home All panels at the left (see below).
   - Telegram test message arrives.
+```
 
+## FT HOME ALL - the Home page panels
 
-FT HOME ALL - the Home page panels
-----------------------------------
+```text
 Open https://invest.firstrade.com/cgi-bin/main#/cgi-bin/home - three panels, top to bottom:
 
   1) Order Status - today's orders: time, legs, price, status. Refreshes every second.
@@ -137,12 +139,14 @@ Good to know:
     Tampermonkey/code/ft_home_all.js. A change to ft_order.js or ft_fill_alert.js
     does not change Home, so make the same change there too if you want it.
   - New install: try F or OK with 1 contract first.
+```
 
+## Troubleshooting
 
-Troubleshooting
----------------
+```text
   - Script not running at all     -> Step 1.3 ("Allow user scripts" / Developer mode).
   - Old code still running         -> Tampermonkey dashboard -> Utilities / script ->
                                       "Check for userscript updates", or reinstall from the link.
   - Changes to settings at the top of a .js file (e.g. SHORT_BID_ALERT) -> edit in the repo,
     push to master, then update as above on each PC.
+```

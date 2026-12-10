@@ -1,7 +1,7 @@
-FTScript - Setting up the Firstrade Tampermonkey scripts in Firefox (from scratch)
-=================================================================================
+# FTScript - Setting up the Firstrade Tampermonkey scripts in Firefox (from scratch)
 
-Same four scripts as the Chrome setup (README.txt), installed in Mozilla Firefox.
+```text
+Same four scripts as the Chrome setup (README.md), installed in Mozilla Firefox.
 Works in Firefox on Windows/Mac/Linux, and in Firefox for Android (see Part B).
 
 Each script is a pair of files:
@@ -12,28 +12,28 @@ automatically, the same as Chrome.
 
 Firefox keeps its own Tampermonkey storage. Your saved Firstrade login and Telegram
 settings from Chrome do NOT carry over - you enter them once more in Step 5.
+```
 
+## PART A - Firefox on a PC
+## STEP 1 - Install Firefox
 
-=====================================================================
-PART A - Firefox on a PC
-=====================================================================
-
-STEP 1 - Install Firefox
-------------------------
+```text
 1. Download from https://www.mozilla.org/firefox/ and install.
 2. Optional: sign in to a Firefox account so bookmarks sync to other devices.
+```
 
+## STEP 2 - Install Tampermonkey
 
-STEP 2 - Install Tampermonkey
------------------------------
+```text
 1. Open https://addons.mozilla.org/firefox/addon/tampermonkey/
 2. Click "Add to Firefox", then "Add" in the popup.
 3. Check the "Pin to toolbar" box (or: puzzle-piece icon -> Tampermonkey -> gear
    -> "Pin to Toolbar") so the Tampermonkey icon is always visible.
+```
 
+## STEP 3 - Give Tampermonkey access to websites   (Firefox-only step)
 
-STEP 3 - Give Tampermonkey access to websites   (Firefox-only step)
------------------------------------------------
+```text
 Firefox can install an add-on without letting it run on sites. Without this,
 the scripts install but never run on Firstrade.
 
@@ -44,24 +44,20 @@ the scripts install but never run on Firstrade.
    use Firstrade in private windows.
 
 (The Chrome step "Allow user scripts / Developer mode" does NOT exist in Firefox.)
+```
 
+## STEP 4 - Install the four scripts
 
-STEP 4 - Install the four scripts
----------------------------------
+```text
 Open each link in Firefox. Tampermonkey shows an install page - click "Install".
+```
 
-  1) FT Auto Login   (one-click login, opens tabs, auto-refresh Positions / Order Status)
-     https://raw.githubusercontent.com/marukaranmaru/FTScript/master/Tampermonkey/stub/ft_auto_login.user.js
+- **[Install FT Auto Login](https://raw.githubusercontent.com/marukaranmaru/FTScript/master/Tampermonkey/stub/ft_auto_login.user.js)** - one-click login, opens tabs, auto-refresh Positions / Order Status
+- **[Install FT Spread Order](https://raw.githubusercontent.com/marukaranmaru/FTScript/master/Tampermonkey/stub/ft_order.user.js)** - SPXW 0DTE credit spread panel on the Options page
+- **[Install FT Fill Alert](https://raw.githubusercontent.com/marukaranmaru/FTScript/master/Tampermonkey/stub/ft_fill_alert.user.js)** - Telegram alerts on fills + short-leg bid alert, /positions /orders /fills /ping
+- **[Install FT Home All](https://raw.githubusercontent.com/marukaranmaru/FTScript/master/Tampermonkey/stub/ft_home_all.user.js)** - Order Status, Positions and Place Order panels on the Home page
 
-  2) FT Spread Order (SPXW 0DTE credit spread panel on the Options page)
-     https://raw.githubusercontent.com/marukaranmaru/FTScript/master/Tampermonkey/stub/ft_order.user.js
-
-  3) FT Fill Alert   (Telegram alerts on fills + short-leg bid alert, /positions /orders /fills /ping)
-     https://raw.githubusercontent.com/marukaranmaru/FTScript/master/Tampermonkey/stub/ft_fill_alert.user.js
-
-  4) FT Home All     (Order Status, Positions and Place Order panels on the Home page)
-     https://raw.githubusercontent.com/marukaranmaru/FTScript/master/Tampermonkey/stub/ft_home_all.user.js
-
+```text
 If a link shows plain code instead of the install page:
   Tampermonkey icon -> Dashboard -> "Utilities" tab -> "Import from URL"
   -> paste the link -> Install.
@@ -72,10 +68,11 @@ Recommended (same as Chrome):
   Dashboard -> Settings -> set "Config mode" to Advanced, then
   - Externals -> Update Interval: Always   (new code from GitHub is picked up on reload)
   - Userscript Update -> Check Interval: every 6 hours (or what you prefer)
+```
 
+## STEP 5 - Bookmark and saved settings
 
-STEP 5 - Bookmark and saved settings
-------------------------------------
+```text
 1. Add a bookmark named  FLogin  with this URL:
        https://invest.firstrade.com/cgi-bin/login#autologin
    (Ctrl+Shift+O opens the bookmark library; or press Ctrl+D on the login page
@@ -105,30 +102,32 @@ STEP 5 - Bookmark and saved settings
    (Dashboard -> toggle off), or keep Order Status open in only one browser.
 
 4. FT Spread Order and FT Home All: nothing to enter.
+```
 
+## STEP 6 - Check it works
 
-STEP 6 - Check it works
------------------------
+```text
   - FLogin logs in and opens all tabs, landing on Google Finance.
   - Positions and Order Status tabs show the Auto-refresh button (bottom-left, ON).
   - The Positions page shows the positions box and the short-bid alert button.
   - The Options page shows the spread order panel with live bid/ask.
-  - The Home page shows the three FT Home All panels (how to use them: README.txt).
+  - The Home page shows the three FT Home All panels (how to use them: README.md).
   - Telegram test message arrives (FT Fill Alert -> "Send test Telegram message").
+```
 
+## Firefox notes
 
-Firefox notes
--------------
+```text
   - Background tabs: Firefox slows timers in tabs you haven't looked at for a
     while. Auto-refresh and alerts still run, but can lag by a few seconds.
     For the Order Status tab that sends alerts, keeping it in its own window
     (not minimized) keeps it on time.
   - Keep Firefox up to date (Menu -> Help -> About Firefox).
+```
 
+## PART B - Firefox on an Android phone (optional)
 
-=====================================================================
-PART B - Firefox on an Android phone (optional)
-=====================================================================
+```text
 Mobile Chrome has no extensions, but Firefox for Android does.
 
 1. Install "Firefox" from the Google Play Store.
@@ -146,10 +145,11 @@ Mobile Chrome has no extensions, but Firefox for Android does.
 7. Pinch-zoom as needed; the order panel is sized for a desktop screen.
 
 Trading from the phone this way is untested - try it with 1 contract first.
+```
 
+## Troubleshooting
 
-Troubleshooting
----------------
+```text
   - Scripts not running at all    -> Step 3 (website access permission), and check
                                      the script is enabled in the Dashboard.
   - Install link shows code       -> Dashboard -> Utilities -> Import from URL.
@@ -158,3 +158,4 @@ Troubleshooting
                                      -> delete the cached file, then reload Firstrade.
   - Duplicate Telegram alerts     -> FT Fill Alert is running in two browsers; turn one off.
   - FLogin opens only one tab     -> allow pop-ups for invest.firstrade.com (Step 5.2).
+```
