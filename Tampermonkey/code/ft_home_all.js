@@ -22,6 +22,7 @@
 
     function main() {
     /* ================= SETTINGS ================= */
+    const BUILD = 1;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
     const ROOT = 'SPXW';
     const DISTANCE = 50;        // short strike distance from SPX spot
     const WIDTH = 20;           // main spread width (long = short -/+ 20), changed with wide ▲▼
@@ -983,7 +984,7 @@
             #fth-dock #fth-omsg{display:none;white-space:pre-line;padding:2px 6px 0;font:600 12px sans-serif}
             #fth-dock #fth-legmsg{white-space:pre-line;border-top:1px solid #cfd8dc;margin-top:2px;padding:2px 6px 0;font:600 12px sans-serif}
           </style>
-          <div id="fth-box-orders" class="fth-box fth-rs fth-lbox"><div class="fth-h">Order Status · <span id="fth-otime">loading…</span> <span id="fth-orders-refresh" class="fth-refresh" role="img" aria-label="Order Status idle" title="Order Status idle">↻</span></div><div id="fth-orders" class="fth-list" style="max-height:9vh"></div><div id="fth-omsg"></div></div>
+          <div id="fth-box-orders" class="fth-box fth-rs fth-lbox"><div class="fth-h">Order Status <b id="fth-build" title="Build number: goes up by 1 with every change" style="background:#16406f;color:#fff;border-radius:3px;padding:0 5px">#${BUILD}</b> · <span id="fth-otime">loading…</span> <span id="fth-orders-refresh" class="fth-refresh" role="img" aria-label="Order Status idle" title="Order Status idle">↻</span></div><div id="fth-orders" class="fth-list" style="max-height:9vh"></div><div id="fth-omsg"></div></div>
           <div id="fth-box-pos" class="fth-box fth-rs fth-lbox"><div class="fth-h">Positions · <span id="fth-ptime">loading…</span> <span id="fth-positions-refresh" class="fth-refresh" role="img" aria-label="Positions idle" title="Positions idle">↻</span></div><div id="fth-pos" class="fth-list"></div>
             <div id="fth-legmsg" style="display:none"></div></div>
         </div>`).appendTo('body');
