@@ -955,13 +955,37 @@
     function dock() {
         if ($('#fth-dock').length) return $('#fth-dock');
         $(`<div id="fth-dock" style="position:fixed;left:16px;right:16px;top:0;z-index:99999;
-             max-height:100vh;overflow-y:auto;display:flex;flex-direction:column;gap:8px">
+             max-height:100vh;overflow-y:auto;display:flex;flex-direction:column;gap:3px">
           <style>#fth-dock .fth-refresh{display:inline-block;margin-left:4px;color:#90a4ae;font-size:14px;line-height:1;vertical-align:middle}#fth-dock .fth-refresh.active{color:#1565c0;animation:fth-refresh-spin .6s linear infinite}@keyframes fth-refresh-spin{to{transform:rotate(360deg)}}@media (prefers-reduced-motion:reduce){#fth-dock .fth-refresh.active{animation:none;color:#1565c0}}</style>
-          <style>#fth-dock #fth-orders{font:13px/18px Lato,Arial,sans-serif}#fth-dock #fth-orders .fth-orders-table{border-collapse:collapse;width:auto;white-space:nowrap}#fth-dock #fth-orders .fth-orders-table th,#fth-dock #fth-orders .fth-orders-table td{padding:3px 5px;text-align:left;vertical-align:top}#fth-dock #fth-orders .fth-orders-table th{position:sticky;top:0;background:#20528f;color:#fff;font-weight:700}#fth-dock #fth-orders .fth-orders-table td{color:#333;border-bottom:1px solid #ddd}#fth-dock #fth-orders .fth-orders-table tbody tr:nth-child(odd) td{background:#fff}#fth-dock #fth-orders .fth-orders-table tbody tr:nth-child(even) td{background:#eee}#fth-dock #fth-orders .fth-orders-table .r{text-align:right}#fth-dock #fth-orders .fth-orders-table .s{color:#0b62b5}#fth-dock #fth-orders .fth-order-c.armed{background:#b71c1c;color:#fff}#fth-dock #fth-omsg{display:none;white-space:pre-line;margin-top:5px;font:600 12px sans-serif}#fth-dock #fth-pos{font:13px/18px Lato,Arial,sans-serif;white-space:normal}#fth-dock #fth-pos table{border-collapse:collapse;width:100%;white-space:nowrap}#fth-dock #fth-pos th{position:sticky;top:0;background:#20528f;color:#fff;text-align:left;padding:3px 5px}#fth-dock #fth-pos td{padding:3px 5px;color:#222;border-bottom:1px solid #ddd}#fth-dock #fth-pos .P0 td{background:#fff0ef}#fth-dock #fth-pos .P1 td{background:#f9d0cd}#fth-dock #fth-pos .C0 td{background:#eff9f0}#fth-dock #fth-pos .C1 td{background:#cbe9cd}#fth-dock #fth-pos .O0 td{background:#fff}#fth-dock #fth-pos .O1 td{background:#eee}#fth-dock #fth-pos tr.gs td{border-top:2px solid #90a4ae}#fth-dock #fth-orders .fth-order-c{cursor:pointer;padding:0 7px;border:1px solid #b71c1c;border-radius:3px;background:#fff;color:#b71c1c;font:700 11px/16px sans-serif}</style>
           <style>#fth-dock .fth-box{flex-shrink:0;background:#fff;border:2px solid #1565c0;border-radius:8px;padding:8px 12px;box-shadow:0 2px 10px rgba(0,0,0,.3);box-sizing:border-box;color:#222}#fth-dock .fth-h{font:700 13px sans-serif;color:#1565c0;margin-bottom:4px}#fth-dock .fth-list{font:12px Consolas,Menlo,monospace;white-space:pre;max-height:18vh;overflow:auto}#fth-dock .fth-legf{font:700 11px sans-serif;padding:0 6px;line-height:16px;border:1px solid #b71c1c;border-radius:3px;background:#fff;color:#b71c1c;cursor:pointer}#fth-dock .fth-legf.send{margin-left:3px;border:0;background:#7f0000;color:#fff}#fth-dock .fth-box.fth-rs{resize:vertical;overflow:auto;min-height:60px}#fth-dock .fth-box.fth-lbox.fth-sized{display:flex;flex-direction:column}#fth-dock .fth-box.fth-lbox.fth-sized>*{flex-shrink:0}#fth-dock .fth-box.fth-lbox.fth-sized>.fth-list{max-height:none!important;flex:1 1 auto;min-height:0}</style>
+          <style>
+            /* Order Status + Positions: compact, columns packed together */
+            #fth-dock .fth-lbox{padding:0 0 5px;border:1px solid #20528f;border-radius:6px}
+            #fth-dock .fth-lbox .fth-h{margin:0;padding:2px 6px;background:#e8eff8;color:#16406f;font:700 12px/16px Lato,Arial,sans-serif}
+            #fth-dock .fth-lbox .fth-h span{font-weight:400;color:#5b7088}
+            #fth-dock .fth-lbox .fth-refresh{font-size:12px}
+            #fth-dock .fth-lbox .fth-list{font:12px/15px Lato,Arial,sans-serif;white-space:normal;font-variant-numeric:tabular-nums}
+            #fth-dock .fth-lbox table{border-collapse:collapse;width:auto;margin:0;white-space:nowrap}
+            #fth-dock .fth-lbox th{position:sticky;top:0;padding:0 4px;background:#20528f;color:#fff;font:700 11px/16px Lato,Arial,sans-serif;text-align:left}
+            #fth-dock .fth-lbox td{padding:0 4px;color:#222;text-align:left;vertical-align:middle;border:0;border-bottom:1px solid #e1e6ec;line-height:15px}
+            #fth-dock .fth-lbox th.r,#fth-dock .fth-lbox td.r{text-align:right}
+            #fth-dock .fth-lbox tbody tr:hover td{box-shadow:inset 0 0 0 99px rgba(21,101,192,.07)}
+            #fth-dock #fth-orders tbody tr:nth-child(even) td{background:#f1f5f9}
+            #fth-dock #fth-orders td.s{color:#0b62b5}
+            #fth-dock #fth-orders .fth-order-c{cursor:pointer;padding:0 6px;border:1px solid #b71c1c;border-radius:3px;background:#fff;color:#b71c1c;font:700 10px/13px sans-serif}
+            #fth-dock #fth-orders .fth-order-c.armed{background:#b71c1c;color:#fff}
+            #fth-dock #fth-pos .P0 td{background:#fff0ef}#fth-dock #fth-pos .P1 td{background:#f9d0cd}
+            #fth-dock #fth-pos .C0 td{background:#eff9f0}#fth-dock #fth-pos .C1 td{background:#cbe9cd}
+            #fth-dock #fth-pos .O0 td{background:#fff}#fth-dock #fth-pos .O1 td{background:#eee}
+            #fth-dock #fth-pos tr.gs td{border-top:1px solid #90a4ae}
+            #fth-dock #fth-pos .fth-legf{font-size:10px;line-height:13px;padding:0 6px}
+            #fth-dock #fth-pos .fth-tot{padding:1px 4px 0}
+            #fth-dock #fth-omsg{display:none;white-space:pre-line;padding:2px 6px 0;font:600 12px sans-serif}
+            #fth-dock #fth-legmsg{white-space:pre-line;border-top:1px solid #cfd8dc;margin-top:2px;padding:2px 6px 0;font:600 12px sans-serif}
+          </style>
           <div id="fth-box-orders" class="fth-box fth-rs fth-lbox"><div class="fth-h">Order Status · <span id="fth-otime">loading…</span> <span id="fth-orders-refresh" class="fth-refresh" role="img" aria-label="Order Status idle" title="Order Status idle">↻</span></div><div id="fth-orders" class="fth-list" style="max-height:9vh"></div><div id="fth-omsg"></div></div>
           <div id="fth-box-pos" class="fth-box fth-rs fth-lbox"><div class="fth-h">Positions · <span id="fth-ptime">loading…</span> <span id="fth-positions-refresh" class="fth-refresh" role="img" aria-label="Positions idle" title="Positions idle">↻</span></div><div id="fth-pos" class="fth-list"></div>
-            <div id="fth-legmsg" style="display:none;white-space:pre-line;border-top:1px solid #cfd8dc;margin-top:6px;padding-top:5px;font:600 12px sans-serif"></div></div>
+            <div id="fth-legmsg" style="display:none"></div></div>
         </div>`).appendTo('body');
         $(`<div id="fth-formbar" style="display:none;position:fixed;left:16px;right:16px;top:16px;height:32px;z-index:99999;background:#1565c0;color:#fff;
              align-items:center;justify-content:space-between;padding:0 10px;box-sizing:border-box;font:700 13px sans-serif">
@@ -1096,10 +1120,10 @@
                 const color = /cancel|reject|expire/i.test(all) ? '#777' : /partial/i.test(all) ? '#e65100' : /bought|sold|filled/i.test(all) ? '#d8232a' : '#0d47a1';
                 const status = st.filter(Boolean).map(v => { const m = v.match(/^(.*?)(\s*@.*)$/); return m ? `<b>${esc(m[1])}</b>${esc(m[2])}` : `<b>${esc(v)}</b>`; }).join('<br>') || esc(all);
                 const isOpen = can || st.some(s => /\bopen\b/i.test(s)) && !/cancel|reject|expire|filled|bought|sold/i.test(all);
-                rows += `<tr><td>${col(0)}</td><td>${col(1)}</td><td class="r">${col(2)}</td><td class="s">${col(3)}</td><td>${col(4)}</td><td class="r">${col(5)}</td>` +
+                rows += `<tr><td>${col(0).replace('<br>', ' ')}</td><td>${col(1)}</td><td class="r">${col(2)}</td><td class="s">${col(3)}</td><td>${col(4)}</td><td class="r">${col(5)}</td>` +
                     `<td style="color:${color}">${status}</td><td>${isOpen ? cancelBtn(tr.id, `${cellLines(td[1]).map(orderText).filter(Boolean).join(' / ')} ${cellLines(td[2]).map(orderText).filter(Boolean)[0] || ''}× ${cellLines(td[3]).map(orderText).filter(Boolean).map(shortSym).join(' / ')}`) : ''}</td></tr>`;
             }
-            setList('#fth-orders', rows ? '<table class="fth-orders-table"><thead><tr><th>Date/Time</th><th>Transaction</th><th class="r">Quantity</th><th>Symbol</th><th>Type</th>' +
+            setList('#fth-orders', rows ? '<table class="fth-orders-table"><thead><tr><th>Date/Time</th><th>Transaction</th><th class="r">Qty</th><th>Symbol</th><th>Type</th>' +
                 `<th class="r">Price</th><th>Status</th><th>Action</th></tr></thead><tbody>${rows}</tbody></table>` : 'No orders.');
             $('#fth-otime').text(clock());
         } catch (e) { setList('#fth-orders', `<span style="color:#b71c1c">✖ ${esc(e.message)}</span>`); log('orders', e); }
@@ -1149,14 +1173,14 @@
                 const m = p.raw.match(/\s(Call|Put)\b/i), k = m ? m[1][0].toUpperCase() : 'O';
                 if (li === 0) g.shade = count[k]++ % 2;
                 const btn = (send, t, tip) => `<button class="fth-legf${send ? ' send' : ''}" data-send="${send}" data-sym="${esc(p.raw)}" data-qty="${-qn(p)}" title="${tip}">${t}</button>`;
-                html += `<tr class="${k}${g.shade}${li === 0 && gi > 0 ? ' gs' : ''}"><td>${esc(p.sym)}</td><td><b style="color:${qn(p) < 0 ? '#b71c1c' : '#1b5e20'}">${esc(p.qty)}</b></td>` +
-                    `<td>${esc(p.cost)}</td><td>${esc(p.bid)}</td><td>${esc(p.ask)}</td><td><b style="color:${plCol(p.pl)}">${esc(p.pl)}</b></td><td>` +
+                html += `<tr class="${k}${g.shade}${li === 0 && gi > 0 ? ' gs' : ''}"><td>${esc(p.sym)}</td><td class="r"><b style="color:${qn(p) < 0 ? '#b71c1c' : '#1b5e20'}">${esc(p.qty)}</b></td>` +
+                    `<td class="r">${esc(p.cost)}</td><td class="r">${esc(p.bid)}</td><td class="r">${esc(p.ask)}</td><td class="r"><b style="color:${plCol(p.pl)}">${esc(p.pl)}</b></td><td>` +
                     (leg ? btn(0, 'F', 'F: fill a Buy Close stop for this leg in the background (not sent)') +
                            btn(1, 'P', 'P: fill AND SEND a Buy Close stop for this leg, in the background') : '') + '</td></tr>';
             }));
-            html = `<table><thead><tr>${['Symbol', 'Qty', 'Cost', 'Bid', 'Ask', 'P/L', 'Action'].map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${html}</tbody></table>`;
+            html = `<table><thead><tr>${['Symbol', 'Qty', 'Cost', 'Bid', 'Ask', 'P/L', 'Action'].map((h, i) => `<th${i > 0 && i < 6 ? ' class="r"' : ''}>${h}</th>`).join('')}</tr></thead><tbody>${html}</tbody></table>`;
             for (const t of totals)
-                html += `<div style="padding:4px 5px 0"><b>${esc(t.name)}</b>  P/L <b style="color:${plCol(t.pl)}">${esc(t.pl)}</b> · day ${esc(t.day)} · MV ${esc(t.mv)}</div>`;
+                html += `<div class="fth-tot"><b>${esc(t.name)}</b>  P/L <b style="color:${plCol(t.pl)}">${esc(t.pl)}</b> · day ${esc(t.day)} · MV ${esc(t.mv)}</div>`;
         }
         setList('#fth-pos', html);
         $('#fth-ptime').text(clock());
