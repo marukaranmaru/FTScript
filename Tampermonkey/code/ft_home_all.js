@@ -22,7 +22,7 @@
 
     function main() {
     /* ================= SETTINGS ================= */
-    const BUILD = 22;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
+    const BUILD = 24;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
     const ROOT = 'SPXW';
     const DISTANCE = 50;        // short strike distance from SPX spot
     const WIDTH = 20;           // main spread width (long = short -/+ 20), changed with wide ▲▼
@@ -949,7 +949,7 @@
                 log('positions page not recognised:', html.slice(0, 300)); risk = { P: NaN, C: NaN };
                 posError('could not read Positions (logged out?)'); return plan();
             }
-            renderPositions(doc);
+            if (AR.pos || force) renderPositions(doc);   // Positions auto refresh off: only when you act
             const today = todayET(), rk = { P: 0, C: 0 }, q = { P: 0, C: 0 };
             [...doc.querySelectorAll('tr')].filter(tr => tr.querySelector('td.streaming43')).forEach(tr => {
                 const sym = ((tr.querySelector('td.streaming52 a') || tr.querySelector('td')).textContent || '').trim();
@@ -1008,11 +1008,11 @@
         const sideLine = (sd, w, allowed) => {
             const name = sd === 'P' ? 'PUT' : 'CALL', col = sd === 'P' ? '#c62828' : '#2e7d32';
             const lbl = `<b class="fth-sl" style="color:${col}">${name}</b>`;
-            if (isNaN(risk[sd])) return lbl + `<span class="fth-dc">Done <span style="color:#777">?</span></span> (positions not read)`;
+            if (isNaN(risk[sd])) return lbl + `<span class="fth-dc">Done <span style="color:#777">?</span></span><span class="fth-dc" style="color:#777">positions not read</span>`;
             const done = risk[sd] / w, open = allowed - done;
             const warn = unpaired[sd] ? ' <span style="color:#b71c1c" title="short and long contracts do not match">⚠ unpaired legs</span>' : '';
             return lbl + `<span class="fth-dc">Done <b class="fth-num">${num(done)}</b></span>` +
-                   `<span class="fth-dc">Open <b class="fth-num" style="color:${open > 0 ? '#1b5e20' : '#b71c1c'}">${open >= 0 ? num(open) : 'over by ' + num(-open)}</b></span>${warn}`;
+                   `<span class="fth-dc">Open <b class="fth-num" style="color:${open > 0 ? '#1b5e20' : '#b71c1c'}">${open >= 0 ? num(open) : 'over by ' + num(-open)}</b>${warn}</span>`;
         };
         // the plan is sized on the WIDEST spread (e.g. 20w); narrower spreads get the same total width,
         // so 10w max = 20w max x 2. Doing extra 10w can then never eat the room needed for the 20w side.
@@ -1022,8 +1022,8 @@
             const allowed = baseAllowed * f;
             const why = reserve > MIN_RESERVE ? 'stops for ' + baseAllowed + ' × $' + STOP_PER : 'the minimum reserve';
             return `<div class="fth-pl ${cls}" title="Max = (cash − reserve ${money(reserve)}) ÷ ${money(W * 100)} margin per ${W}w spread. Reserve = the larger of ${money(MIN_RESERVE)} or $${STOP_PER} stop cash per contract; now: ${why}.">` +
-                `<b class="fth-plw">${w}w</b> Max Contracts <b class="fth-num" style="color:#0d47a1">${allowed}</b> <span style="color:#888">${w === W ? `(reserve ${money(reserve)})` : `(= ${baseAllowed} × ${W}w)`}</span><br>` +
-                sideLine('P', w, allowed) + '<br>' + sideLine('C', w, allowed) + `</div>`;
+                `<div class="fth-plh"><b class="fth-plw">${w}w</b> Max Contracts <b class="fth-num" style="color:#0d47a1">${allowed}</b> <span style="color:#888">${w === W ? `(reserve ${money(reserve)})` : `(= ${baseAllowed} × ${W}w)`}</span></div>` +
+                sideLine('P', w, allowed) + sideLine('C', w, allowed) + `</div>`;
         };
         const c2 = v => '$' + Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
         setTimeout(syncQtyList, 0);
@@ -1053,7 +1053,10 @@
             #fth-dock .fth-lbox .fth-h{margin:0;padding:2px 6px;background:#e8eff8;color:#16406f;font:700 12px/16px Lato,Arial,sans-serif}
             #fth-dock .fth-lbox .fth-h span{font-weight:400;color:#5b7088}
             #fth-dock .fth-lbox .fth-refresh{font-size:12px}
-            #fth-dock #fth-as{float:right;height:16px;padding:0 8px;border:1px solid #90a4ae;border-radius:3px;background:#fff;color:#607d8b;font:700 11px/14px sans-serif;cursor:pointer}
+            #fth-dock #fth-as{margin-left:8px;height:16px;padding:0 8px;border:1px solid #90a4ae;border-radius:3px;background:#fff;color:#607d8b;font:700 11px/14px sans-serif;cursor:pointer}
+            #fth-dock .fth-ar{margin-left:8px;height:16px;padding:0 7px;border:1px solid #90a4ae;border-radius:3px;background:#fff;color:#78909c;font:700 11px/14px sans-serif;cursor:pointer;vertical-align:1px}
+            #fth-dock .fth-ar.on{border-color:#1565c0;background:#e3f2fd;color:#1565c0}
+            #fth-dock #fth-as{vertical-align:1px}
             #fth-dock #fth-as.on{border-color:#1b5e20;background:#1b5e20;color:#fff}
             #fth-dock .fth-lbox .fth-list{font:12px/15px Lato,Arial,sans-serif;white-space:normal;font-variant-numeric:tabular-nums}
             #fth-dock .fth-lbox table{border-collapse:collapse;width:auto;margin:0;white-space:nowrap}
@@ -1088,8 +1091,18 @@
             #fth-dock .fth-rs.fth-edge,#fth-dock .fth-rs.fth-edge *{cursor:ns-resize!important}
             #fth-dock .fth-rs.fth-edge{border-bottom-color:#1565c0!important;box-shadow:0 3px 0 -1px rgba(21,101,192,.45)}
             /* Place Order: same title bar as the other panels, the contents keep their old padding */
-            #fth-dock #fth-panel>:not(.fth-hd):not(style){margin-left:12px;margin-right:12px}
-            #fth-dock #fth-panel>#fth-plan{margin-top:7px}
+            #fth-dock #fth-panel>:not(.fth-hd):not(style){margin-left:10px;margin-right:10px;max-width:600px}
+            #fth-dock #fth-panel>#fth-plan{margin-top:6px}
+            #fth-dock #fth-panel .fth-sep{margin:5px 0}
+            #fth-dock #fth-panel .fth-cash{padding:3px 8px;line-height:17px}
+            /* Max Contracts box: a small grid, every number in its own column */
+            #fth-dock #fth-panel .fth-pl{padding:4px 8px;display:grid;grid-template-columns:auto auto auto;justify-content:start;column-gap:14px;row-gap:2px;align-items:center;white-space:nowrap;line-height:20px}
+            #fth-dock #fth-panel .fth-pl>.fth-plh{grid-column:1/-1}
+            #fth-dock #fth-panel .fth-pl .fth-sl,#fth-dock #fth-panel .fth-pl .fth-dc{width:auto;display:block}
+            #fth-dock #fth-panel .fth-pl .fth-num{min-width:20px}
+            #fth-dock #fth-panel .fth-side{padding:4px 6px 2px}
+            #fth-dock #fth-panel .fth-side .fth-row>span{flex:0 1 auto}
+            #fth-dock #fth-panel .fth-side .fth-row>span:first-of-type{margin-right:auto}
             #fth-dock #fth-box-form{min-height:0}
             #fth-dock #fth-fslot.used+#fth-fview{border-top:1px solid #cfd8dc}
             #fth-dock #fth-fview{font:13px/17px Lato,Arial,sans-serif;font-variant-numeric:tabular-nums;overflow-x:auto}
@@ -1118,8 +1131,8 @@
             #fth-dock #fth-omsg{display:none;white-space:pre-line;padding:2px 6px 0;font:600 12px sans-serif}
             #fth-dock #fth-legmsg{white-space:pre-line;border-top:1px solid #cfd8dc;margin-top:2px;padding:2px 6px 0;font:600 12px sans-serif}
           </style>
-          <div id="fth-box-orders" class="fth-box fth-rs fth-lbox"><div class="fth-h fth-hd">Order Status <b id="fth-build" title="Build number: goes up by 1 with every change" style="background:#16406f;color:#fff;border-radius:3px;padding:0 5px">#${BUILD}</b> · <span id="fth-otime">loading…</span> <span id="fth-orders-refresh" class="fth-refresh" role="img" aria-label="Order Status idle" title="Order Status idle">↻</span></div><div id="fth-orders" class="fth-list" style="max-height:9vh"></div><div id="fth-oedit" class="fth-ask"></div><div id="fth-omsg"></div></div>
-          <div id="fth-box-pos" class="fth-box fth-rs fth-lbox"><div class="fth-h fth-hd">Positions · <span id="fth-ptime">loading…</span> <span id="fth-positions-refresh" class="fth-refresh" role="img" aria-label="Positions idle" title="Positions idle">↻</span><button type="button" id="fth-as" title="When a stop on a sold leg fills, automatically SELL that spread's bought leg with a limit order at the price the stop filled at. Real orders, no confirmation."></button></div><div class="fth-spotline">SPX spot <b id="fth-spot" style="font-size:16px">…</b>
+          <div id="fth-box-orders" class="fth-box fth-rs fth-lbox"><div class="fth-h fth-hd">Order Status <b id="fth-build" title="Build number: goes up by 1 with every change" style="background:#16406f;color:#fff;border-radius:3px;padding:0 5px">#${BUILD}</b> · <span id="fth-otime">loading…</span> <span id="fth-orders-refresh" class="fth-refresh" role="img" aria-label="Order Status idle" title="Order Status idle">↻</span><button type="button" class="fth-ar" data-p="orders"></button></div><div id="fth-orders" class="fth-list" style="max-height:9vh"></div><div id="fth-oedit" class="fth-ask"></div><div id="fth-omsg"></div></div>
+          <div id="fth-box-pos" class="fth-box fth-rs fth-lbox"><div class="fth-h fth-hd">Positions · <span id="fth-ptime">loading…</span> <span id="fth-positions-refresh" class="fth-refresh" role="img" aria-label="Positions idle" title="Positions idle">↻</span><button type="button" class="fth-ar" data-p="pos"></button><button type="button" id="fth-as" title="When a stop on a sold leg fills, automatically SELL that spread's bought leg with a limit order at the price the stop filled at. Real orders, no confirmation."></button></div><div class="fth-spotline">SPX spot <b id="fth-spot" style="font-size:16px">…</b>
                <b id="fth-chg" style="font-size:13px;margin-left:4px"></b> <span id="fth-src" style="color:#777;font-size:11px">loading…</span></div><div id="fth-pos" class="fth-list"></div>
             <div id="fth-slask" class="fth-ask"></div>
             <div id="fth-legmsg" style="display:none"></div></div>
@@ -2003,7 +2016,7 @@
         panel = $(`
       <div id="fth-panel" class="fth-box fth-rs fth-lbox" style="font:13px sans-serif">
         <style>#fth-panel .fth-combo{display:inline-flex;vertical-align:middle;align-items:center;border:1px solid #90caf9;border-radius:12px;background:#e3f2fd;overflow:hidden;transition:box-shadow .15s}#fth-panel .fth-combo:hover,#fth-panel .fth-combo:focus-within{box-shadow:0 0 0 2px rgba(21,101,192,.15)}#fth-panel .fth-combo input{width:26px;border:0;background:transparent;padding:2px 0 2px 9px;font:700 13px sans-serif;color:#0d47a1;outline:none}#fth-panel .fth-combo select{-webkit-appearance:none;appearance:none;width:22px;height:22px;border:0;border-left:1px solid #bbdefb;color:transparent;cursor:pointer;outline:none;background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20width%3D%2710%27%20height%3D%276%27%3E%3Cpath%20d%3D%27M0%200l5%206%205-6z%27%20fill%3D%27%231565c0%27/%3E%3C/svg%3E") no-repeat center/9px 6px}#fth-panel .fth-combo select option{color:#222;background:#fff}#fth-panel .fth-slbtn{margin-left:6px;padding:6px 14px;border-radius:4px;cursor:pointer;font:700 13px sans-serif;color:#fff;background:#c62828;border:0;transition:background .15s}#fth-panel .fth-slbtn:hover{background:#b71c1c}#fth-panel .fth-slbtn.armed{background:#7f0000;box-shadow:0 0 0 3px rgba(198,40,40,.35)}#fth-panel .fth-sep{border-top:1px solid #cfd8dc;margin:7px 0}#fth-panel .fth-q{margin:1px 0 4px 34px;font-size:13px;color:#555;min-height:16px}#fth-panel .fth-q b{color:#222}#fth-panel .fth-cv{color:#0d47a1}#fth-panel .fth-cash{background:#fffde7;padding:4px 8px}#fth-panel .fth-pl{border-top:3px solid #90a4ae;padding:7px 10px}#fth-panel .fth-b1{background:#e3f2fd}#fth-panel .fth-b2{background:#f3e5f5}#fth-panel .fth-sl{display:inline-block;width:44px}#fth-panel .fth-dc{display:inline-block;width:92px}#fth-panel .fth-num{font-size:13px;font-weight:700;background:#fff;border:1px solid #e0d9a8;border-radius:8px;padding:0 6px;display:inline-block;min-width:16px;text-align:center}#fth-panel .fth-plw{display:inline-block;min-width:30px;color:#1565c0}#fth-panel .fth-plan{font-size:12px;line-height:19px;border:1px solid #90a4ae;border-radius:6px;overflow:hidden}#fth-panel .fth-away{font:700 12px sans-serif;margin-bottom:3px}#fth-panel .fth-w{display:inline-block;width:30px}#fth-panel .fth-side{display:flex;align-items:stretch;border-radius:6px;padding:6px 6px 2px}#fth-panel .fth-pbox{border:1px solid #f3b5b0;background:#fff8f7}#fth-panel .fth-cbox{border:1px solid #a5d6a7;background:#f6fbf6}#fth-panel .fth-tall{display:flex;flex-direction:column;margin-right:6px}#fth-panel .fth-tall .fth-arr{flex:1;width:24px;height:auto;font-size:12px;line-height:12px;padding:0;border:1px solid #999;border-radius:3px;background:#f5f5f5;cursor:pointer}#fth-panel .fth-tall .fth-arr+.fth-arr{margin-top:2px}#fth-panel .fth-rows{flex:1}#fth-panel .fth-row{white-space:nowrap;display:flex;align-items:center;gap:4px}#fth-panel .fth-row>span{min-width:0;overflow:hidden;text-overflow:ellipsis}#fth-panel .fth-row>button{flex-shrink:0}#fth-panel .fth-sel{-webkit-appearance:none;appearance:none;font:700 13px sans-serif;padding:2px 20px 2px 9px;border-radius:12px;cursor:pointer;outline:none;background-repeat:no-repeat;background-position:right 7px center;background-size:9px 6px;transition:box-shadow .15s}#fth-panel .fth-sel:hover,#fth-panel .fth-sel:focus{box-shadow:0 0 0 2px rgba(0,0,0,.08)}#fth-panel #fth-psel,#fth-panel #fth-psel2{color:#c62828;background-color:#fdecea;border:1px solid #f3b5b0;background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20width%3D%2710%27%20height%3D%276%27%3E%3Cpath%20d%3D%27M0%200l5%206%205-6z%27%20fill%3D%27%23c62828%27/%3E%3C/svg%3E")}#fth-panel #fth-csel,#fth-panel #fth-csel2{color:#2e7d32;background-color:#e8f5e9;border:1px solid #a5d6a7;background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20width%3D%2710%27%20height%3D%276%27%3E%3Cpath%20d%3D%27M0%200l5%206%205-6z%27%20fill%3D%27%232e7d32%27/%3E%3C/svg%3E")}#fth-panel .fth-sel option{color:#222;background:#fff;font-weight:400}#fth-panel .fth-loop{margin-left:4px;padding:4px 7px;border-radius:4px;border:1px solid #90a4ae;background:#eceff1;color:#37474f;font:700 12px sans-serif;cursor:pointer;min-width:30px}#fth-panel .fth-loop.armed{background:#b71c1c;color:#fff;border-color:#b71c1c}#fth-panel .fth-away{cursor:pointer;user-select:none}#fth-panel .fth-away::after{content:' ▾';color:#777}#fth-panel .fth-side.collapsed .fth-away::after{content:' ▸'}#fth-panel .fth-side.collapsed .fth-tall,#fth-panel .fth-side.collapsed .fth-rows>:not(.fth-away){display:none}#fth-panel .fth-side.collapsed{padding-bottom:6px;opacity:.85}#fth-panel .fth-side.collapsed .fth-away{margin-bottom:0}#fth-panel .fth-reset{margin-left:8px;padding:0 7px;font:600 11px sans-serif;line-height:17px;border:1px solid #b0bec5;border-radius:9px;background:#fff;color:#455a64;cursor:pointer;vertical-align:1px}#fth-panel .fth-reset:hover{background:#eceff1}#fth-panel .fth-rowsep{border-top:1px dashed #cfa3a0;margin:2px 0 5px}#fth-panel .fth-cbox .fth-rowsep{border-top-color:#9ccc9f}#fth-panel .fth-ok{color:#fff;border:0;padding:4px 0;width:38px;border-radius:4px;cursor:pointer;font-weight:700;margin-left:4px}#fth-panel .fth-ud{display:inline-flex;flex-direction:column;vertical-align:middle;margin:0 3px}#fth-panel .fth-arr,#fth-panel .fth-carr,#fth-panel .fth-warr{padding:0 5px;font-size:8px;line-height:10px;height:12px;border:1px solid #999;border-radius:2px;background:#f5f5f5;cursor:pointer}#fth-panel .fth-ud button+button{margin-top:1px}</style>
-        <div class="fth-h fth-hd">Place Order <span id="fth-place-refresh" class="fth-refresh" role="img" aria-label="Place Order idle" title="Place Order idle">↻</span> <button id="fth-form" title="Show / hide the Firstrade order form" style="float:right;height:16px;padding:0 8px;border:1px solid #90a4ae;border-radius:3px;background:#fff;color:#37474f;font:700 11px/14px sans-serif;cursor:pointer">Form</button></div>
+        <div class="fth-h fth-hd">Place Order <span id="fth-place-refresh" class="fth-refresh" role="img" aria-label="Place Order idle" title="Place Order idle">↻</span><button type="button" class="fth-ar" data-p="place"></button></div>
         <div id="fth-plan" class="fth-plan"><div class="fth-cash">Cash balance: loading…</div></div>
         <div class="fth-sep"></div>
         <div style="white-space:nowrap">Contracts <span class="fth-combo"><input id="fth-qty" value="${DEFAULT_QTY}"><select id="fth-qtysel" title="pick contracts">${
@@ -2049,7 +2062,6 @@
         setupCollapse();
         $('#fth-as').on('click', asToggle); asButton();
         setInterval(asTick, AS_POLL_MS);
-        $('#fth-form').on('click', async () => { if (formShown) return showForm(false); try { await orderForm(); showForm(true); } catch (e) { status('✖ ' + e.message, 'err'); } });
         if (!SHOW_MAIN) panel.find('.fth-main').hide();   // 10w only for now
         $('#fth-qtysel').on('change', function () { $('#fth-qty').val(this.value); });
         $('#fth-credit').on('change', () => setTimeout(autoScan, 100));
@@ -2095,20 +2107,33 @@
             this.blur(); requote();
         });
     }
+    // Auto-refresh, per panel (remembered). Off = that panel isn't refreshed on its own; anything you do still updates it.
+    const AR_KEY = 'fthAutoRefresh';
+    const arState = () => { try { return Object.assign({ orders: true, pos: true, place: true }, JSON.parse(localStorage.getItem(AR_KEY) || '{}')); } catch (e) { return { orders: true, pos: true, place: true }; } };
+    let AR = arState();
+    function arButtons() {
+        $('#fth-dock .fth-ar').each(function () { const on = AR[this.dataset.p]; $(this).toggleClass('on', on).text('Auto refresh: ' + (on ? 'ON' : 'OFF'))
+            .attr('title', on ? 'Refreshes every second. Click to stop.' : 'Not refreshing on its own. Click to turn auto refresh back on.'); });
+    }
+    function arClick(p) {
+        AR[p] = !AR[p]; localStorage.setItem(AR_KEY, JSON.stringify(AR)); arButtons();
+        if (AR[p]) { if (p === 'orders') loadOrders(); else { if (p === 'place') loadCash(); loadPositions(); if (p === 'pos') refreshSpot(); } }
+    }
     function toggle() {
         for (const t of [spotTimer, quoteTimer, posTimer, scanTimer]) clearInterval(t);
         spotTimer = quoteTimer = posTimer = scanTimer = null;
         if (onHome()) {
             if (!panel) build(); $('#fth-dock').css('display', 'flex');
-            const reload = () => { loadCash(); loadPositions(); loadOrders(); };
-            reload();
+            const reload = () => { if (AR.place) loadCash(); if (AR.pos || AR.place) loadPositions(); if (AR.orders) loadOrders(); };
+            if (!toggle.started) { toggle.started = true; arButtons(); $('#fth-dock').on('click', '.fth-ar', function (e) { e.stopPropagation(); arClick(this.dataset.p); }); }
+            loadCash(); loadPositions(); loadOrders();
             posTimer = setInterval(() => {
                 if (!document.hidden) reload();
                 if (busy || autoBusy || loop || formShown || (frame && document.activeElement === frame)) frameUsed = Date.now();
                 else if (frame && Date.now() - frameUsed > FRAME_IDLE_MS) closeForm();
             }, PLAN_MS);
-            refreshSpot(); spotTimer = setInterval(refreshSpot, SPOT_MS);
-            setTimeout(refreshQuotes, 800); quoteTimer = setInterval(refreshQuotes, QUOTE_MS);
+            refreshSpot(); spotTimer = setInterval(() => { if (AR.pos || AR.place) refreshSpot(); }, SPOT_MS);
+            setTimeout(refreshQuotes, 800); quoteTimer = setInterval(() => { if (AR.place) refreshQuotes(); }, QUOTE_MS);
             setTimeout(autoScan, 1500); scanTimer = setInterval(autoScan, AUTO_SCAN_S * 1000);
         } else if (panel) {                 // left Home: hide everything (an order being placed finishes in the background)
             $('#fth-dock').hide(); showForm(false);
