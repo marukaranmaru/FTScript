@@ -22,7 +22,7 @@
 
     function main() {
     /* ================= SETTINGS ================= */
-    const BUILD = 12;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
+    const BUILD = 13;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
     const ROOT = 'SPXW';
     const DISTANCE = 50;        // short strike distance from SPX spot
     const WIDTH = 20;           // main spread width (long = short -/+ 20), changed with wide ▲▼
@@ -510,7 +510,7 @@
     }
     // the Market / Limit radio of the single-order form, found by its label; null if there isn't exactly one
     function typeRadio(otype, refSel = '#option_priceType3') {
-        const want = { market: /^market(\s+order)?$/i, limit: /^limit(\s+order)?$/i }[otype];
+        const want = { market: /^market(\s+order)?$/i, limit: /^limit(\s+order)?$/i, debit: /debit/i }[otype];
         const ref = F$(refSel)[0]; if (!ref) return null;
         const label = r => {
             const lb = (r.id && r.ownerDocument.querySelector(`label[for="${r.id}"]`)) || r.closest('label');
@@ -1026,7 +1026,7 @@
             #fth-dock #fth-pos .C0 td{background:#eff9f0}#fth-dock #fth-pos .C1 td{background:#cbe9cd}
             #fth-dock #fth-pos .O0 td{background:#fff}#fth-dock #fth-pos .O1 td{background:#eee}
             /* Positions: taller panel, roomier rows than Order Status */
-            #fth-dock #fth-box-pos{min-height:32vh}
+            #fth-dock #fth-box-pos:not(.fth-sized){min-height:32vh}
             #fth-dock #fth-pos{max-height:45vh;font-size:14px}
             #fth-dock #fth-pos th{padding:5px 10px;font-size:13px}
             #fth-dock #fth-pos td{padding:3px 10px;line-height:17px}
@@ -1038,7 +1038,8 @@
             #fth-dock #fth-fview td.x{border-left:1px solid #cfd8dc;font-weight:700}
             #fth-dock #fth-fview .fth-fnote{padding:2px 10px;color:#777}
             #fth-dock #fth-fview .fth-fprev{padding:3px 10px;color:#37474f;font-size:12px;line-height:15px;max-height:60px;overflow:auto;border-bottom:1px solid #e1e6ec}
-            #fth-dock #fth-fmsg{padding:2px 10px 0;font:600 12px/15px Lato,Arial,sans-serif;white-space:pre-line}
+            #fth-dock #fth-fmsg{padding:2px 10px 0;font:600 12px/15px Lato,Arial,sans-serif;white-space:pre-line;max-height:78px;overflow-y:auto}
+            #fth-dock .fth-sized #fth-fmsg{max-height:none;flex:1 1 auto!important;min-height:0}
             #fth-dock #fth-fmsg:empty{display:none}
             /* click a panel's title bar to fold / unfold it */
             #fth-dock .fth-hd{cursor:pointer;user-select:none}
@@ -1049,7 +1050,7 @@
             #fth-dock .fth-box.fth-min>:not(.fth-hd):not(style){display:none!important}
             #fth-dock .fth-spotline{padding:4px 10px;font:13px/20px Lato,Arial,sans-serif}
             #fth-dock #fth-pos tr.gs td{border-top:1px solid #90a4ae}
-            #fth-dock #fth-pos .fth-legf{font-size:11px;line-height:16px;padding:0 8px}
+            #fth-dock #fth-pos .fth-legf{font-size:11px;line-height:16px;padding:0 8px;margin-right:4px}
             #fth-dock #fth-pos .fth-todo{margin-left:3px;padding:0 8px;border:1px solid #90a4ae;border-radius:3px;background:#f5f7f9;color:#78909c;font:700 11px/16px sans-serif;cursor:not-allowed}
             #fth-dock #fth-omsg{display:none;white-space:pre-line;padding:2px 6px 0;font:600 12px sans-serif}
             #fth-dock #fth-legmsg{white-space:pre-line;border-top:1px solid #cfd8dc;margin-top:2px;padding:2px 6px 0;font:600 12px sans-serif}
@@ -1070,7 +1071,7 @@
         $('#fth-oedit').on('click', '.s', editSave).on('click', '.x', () => { editDisarm(); $('#fth-oedit').hide(); $('#fth-omsg').hide(); })
             .on('input change', '.q, .t, .p', function () { editDisarm(); $('#fth-oedit .p').prop('disabled', $('#fth-oedit .t').val() === 'market'); });
         $('#fth-orders').on('click', '.fth-order-m', function () { marketClick(this.dataset.id, this.dataset.what); });
-        $('#fth-pos').on('click', '.fth-legf', function () { if (this.dataset.send === 'ask') return slAsk(this.dataset); $('#fth-slask').hide(); if (this.dataset.send === 'csm') return closeSpreadMarket(this.dataset.sym); legOrder(this.dataset.sym, Number(this.dataset.qty), this.dataset.send === '1'); });
+        $('#fth-pos').on('click', '.fth-legf', function () { if (this.dataset.send === 'ask') return slAsk(this.dataset); $('#fth-slask').hide(); if (/^csm?$/.test(this.dataset.send)) return closeSpread(this.dataset.sym, this.dataset.send === 'csm'); legOrder(this.dataset.sym, Number(this.dataset.qty), this.dataset.send === '1'); });
         return $('#fth-dock');
     }
     /* ---------- vertical resize of the three panels: drag the bottom-right corner; double-click it to reset ----------
@@ -1390,8 +1391,6 @@
                 .attr('title', `${Math.abs(away).toFixed(2)} points ${isItm ? 'in the money' : 'from SPX spot'}`);
         });
     }
-    // placeholders only: no function behind them yet
-    const TODO_BTNS = [['CS', 'Close Spread']].map(([t, full]) => `<button type="button" class="fth-todo" disabled title="${full}: not connected yet, does nothing">${t}</button>`).join('');
     const cost2 = t => String(t).replace(/\d[\d,]*\.?\d*|\.\d+/, n => Number(n.replace(/,/g, '')).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));   // 2 decimals
     function renderPositions(doc) {
         const { pos } = parsePositions(doc), qn = p => Number(p.qty.replace(/,/g, ''));
@@ -1408,8 +1407,9 @@
                 html += `<tr class="${k}${g.shade}${li === 0 && gi > 0 ? ' gs' : ''}"><td>${esc(p.sym)}</td><td class="r"><b style="color:${qn(p) < 0 ? '#b71c1c' : '#1b5e20'}">${esc(p.qty)}</b></td>` +
                     `<td class="r" title="${esc(p.cost)}">${esc(cost2(p.cost))}</td><td class="r">${esc(p.bid)}</td><td class="r">${esc(p.ask)}</td><td class="r">${distCell(p, leg)}</td><td class="r"><b style="color:${plCol(p.pl)}">${esc(p.pl)}</b></td><td>` +
                     (leg ? btn(0, 'SL $' + Number(STOP_PRICE), `Fill a Buy Close STOP ${STOP_PRICE} for this sold leg on the order form (not sent)`) +
-                           btn('ask', 'SL ?', 'Asks for the stop price, then fills a Buy Close STOP for this sold leg (not sent)') + TODO_BTNS +
-                           btn('csm', 'CS Market', 'Close Spread Market: fills an order closing both legs of this spread at MARKET (not sent)') : '') + '</td></tr>';
+                           btn('ask', 'SL?', 'Asks for the stop price, then fills a Buy Close STOP for this sold leg (not sent)') +
+                           btn('cs', 'CS', 'Close Spread: fills an order closing both legs of this spread at a net debit (not sent)') +
+                           btn('csm', 'CSM', 'Close Spread Market: fills an order closing both legs of this spread at MARKET (not sent)') : '') + '</td></tr>';
             }));
             html = `<table><thead><tr>${['Symbol', 'Qty', 'Cost', 'Bid', 'Ask', 'Away', 'P/L', 'Action'].map((h, i) => `<th${i > 0 && i < 7 ? ' class="r"' : ''}>${h}</th>`).join('')}</tr></thead><tbody>${html}</tbody></table>`;
         }
@@ -1422,7 +1422,7 @@
         $('#fth-legmsg').show().text(msg).css('color', { ok: '#1b5e20', err: '#b71c1c' }[kind] || '#1565c0');
     }
     // F / P on a sold leg: Buy Close STOP for that leg, on a fresh order form in the frame. F = fill only, P = fill and SEND.
-    // CS Market: fill an order that closes both legs of the spread at Market, on the spread form in the frame. Not sent.
+    // CS / CSM: fill an order that closes both legs of the spread (CS: net debit, CSM: Market), on the spread form in the frame. Not sent.
     const CLOSE_SELS = { buy: 2, sell: 3 };              // leg 1 of the form = Buy Close the sold option, leg 2 = Sell Close the bought one
     function checkCloseSpread(c) {
         if (F$('#opt_choice').val() !== 'SP') throw new Error('not on the Spread form');
@@ -1434,10 +1434,11 @@
             }
             if (!F$(`#option_callputtype${n}_${c.sd === 'P' ? 'put' : 'call'}`).prop('checked')) throw new Error('put/call not set');
         }
-        const r = typeRadio('market', '#limittype_C3');
-        if (!r || !r.checked) throw new Error('Market not selected');
+        const r = typeRadio(c.mkt ? 'market' : 'debit', '#limittype_C3');
+        if (!r || !r.checked) throw new Error((c.mkt ? 'Market' : 'Net Debit') + ' not selected');
+        if (!c.mkt && fVal('input[name="netprice_sp"]') !== c.price) throw new Error('price not set');
     }
-    async function closeSpreadMarket(raw) {
+    async function closeSpread(raw, mkt) {
         if (busy || autoBusy || loop) return legMsg('err', '✖ Another order is in progress — try again when it finishes.');
         busy = true; setButtons(false); lastFill = null;
         try {
@@ -1448,8 +1449,12 @@
             const parse = p => { const m = p.raw.match(/^(\S+)\s+(\d\d\/\d\d\/\d{4})\s+([\d.]+)\s+(Call|Put)/i); return { root: m[1].toUpperCase(), exp: m[2], K: parseFloat(m[3]), sd: m[4][0].toUpperCase(), q: qn(p) }; };
             const s = parse(g.find(p => qn(p) < 0)), l = parse(g.find(p => qn(p) > 0));
             if (-s.q !== l.q) throw new Error(`the legs don't match: sold ${-s.q}, bought ${l.q}`);
-            const c = { root: s.root, exp: s.exp, sd: s.sd, qty: l.q, short: s.K, long: l.K };
-            const name = `CLOSE SPREAD at MARKET: BUY CLOSE ${c.short}${c.sd} / SELL CLOSE ${c.long}${c.sd}, ${c.qty}× ${c.root} exp ${c.exp}`;
+            // CS price = what it costs now: ask of the sold leg - bid of the bought leg, rounded up to 0.05
+            const ask = parseFloat(g.find(p => qn(p) < 0).ask), bid = parseFloat(g.find(p => qn(p) > 0).bid);
+            if (!mkt && isNaN(ask - bid)) throw new Error('no bid/ask for these legs on Positions');
+            const price = mkt ? '' : Math.max(0.05, Math.ceil((ask - bid) * 20 - 1e-6) / 20).toFixed(2);
+            const c = { root: s.root, exp: s.exp, sd: s.sd, qty: l.q, short: s.K, long: l.K, mkt, price };
+            const name = `CLOSE SPREAD at ${mkt ? 'MARKET' : price + ' DEBIT'}: BUY CLOSE ${c.short}${c.sd} / SELL CLOSE ${c.long}${c.sd}, ${c.qty}× ${c.root} exp ${c.exp}`;
             legMsg('info', `Filling ${name}…`);
             await orderForm(true);
             await ensureSpreadForm();
@@ -1471,9 +1476,10 @@
             each(n => pick(`#option_callputtype${n}_${c.sd === 'P' ? 'put' : 'call'}`));
             await formSettled(6000);
             for (const n of ns) if (F$('#option_strike' + n).val() !== K[n]) { await waitFor(() => hasOpt('#option_strike' + n, K[n]), 6000, 'strike ' + K[n]); setVal('#option_strike' + n, K[n]); }
-            const r = typeRadio('market', '#limittype_C3');
-            if (!r) throw new Error('could not find "Market" on the Firstrade spread form');
+            const r = typeRadio(mkt ? 'market' : 'debit', '#limittype_C3');
+            if (!r) throw new Error(`could not find "${mkt ? 'Market' : 'Net Debit'}" on the Firstrade spread form`);
             pick(r);
+            if (!mkt) setVal('input[name="netprice_sp"]', c.price, ['keyup', 'change']);
             await sleep(300);
             checkCloseSpread(c);
             const stops = await openStops().catch(() => null), st = c.root === ROOT && c.exp === todayET() && stops ? stops[legKey(c.sd, c.short)] : 0;
@@ -1522,8 +1528,13 @@
 
     /* ---------- 4) Order Form panel: what is on the Firstrade form in the hidden frame right now ----------
        It only reads the form; filling, Preview and Send are done by the code above. */
-    function formMsg(kind, msg) {       // the latest message of F / OK / P / Auto / SLOrder
-        if (msg) $('#fth-fmsg').text(msg).css('color', { ok: '#1b5e20', err: '#b71c1c', warn: '#e65100' }[kind] || '#1565c0');
+    const formLog = [];
+    function formMsg(kind, msg) {       // what every button is doing, newest on top
+        if (!$('#fth-fmsg').length) return;
+        if (!msg || (formLog[0] && formLog[0].msg === msg)) return;
+        formLog.unshift({ at: clock().slice(0, 8), msg, col: { ok: '#1b5e20', err: '#b71c1c', warn: '#e65100' }[kind] || '#1565c0' });
+        formLog.length = Math.min(formLog.length, 12);
+        $('#fth-fmsg').html(formLog.map((l, i) => `<div style="color:${l.col}${i ? ';opacity:.6;font-weight:400' : ''}"><span style="color:#78909c">${l.at}</span> ${esc(l.msg)}</div>`).join(''))[0].scrollTop = 0;
     }
     const fSel = sel => { const o = F$(sel + ' option:selected'); return o.length ? orderText(o.text()) : ''; };
     const fVal = sel => orderText(F$(sel).val());
@@ -1555,7 +1566,7 @@
             const legs = (single ? [1] : [2, 3]).map(formLeg);
             const stop = single && fChecked('#option_priceType3');
             const price = single ? (stop ? 'Stop ' + (fVal('#option_stopPrice1') || '—') : checkedType())
-                                 : fChecked('#limittype_C3') ? (fVal('input[name="netprice_sp"]') || '—') + ' credit' : checkedType('#limittype_C3');
+                                 : fChecked('#limittype_C3') ? (fVal('input[name="netprice_sp"]') || '—') + ' credit' : (t => t + (/debit/i.test(t) ? ' ' + fVal('input[name="netprice_sp"]') : ''))(checkedType('#limittype_C3'));
             const rows = legs.map((l, i) => {
                 const sell = /sell/i.test(l.act);
                 return `<tr><td><b style="color:${sell ? '#b71c1c' : '#1b5e20'}">${esc(l.act || '—')}</b></td><td class="r">${esc(l.qty || '—')}</td><td>${esc(l.sym || '—')}</td><td>${esc(l.exp || '—')}</td>` +
