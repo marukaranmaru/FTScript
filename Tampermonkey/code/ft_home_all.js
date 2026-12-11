@@ -22,7 +22,7 @@
 
     function main() {
     /* ================= SETTINGS ================= */
-    const BUILD = 59;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
+    const BUILD = 60;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
     const ROOT = 'SPXW';
     const DISTANCE = 50;        // short strike distance from SPX spot
     const WIDTH = 20;           // main spread width (long = short -/+ 20), changed with wide ▲▼
@@ -1079,6 +1079,9 @@
 
     /* ---------- dock: the three panels stacked on Home ---------- */
     const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    // strikes stand out everywhere: 7135C, 7135P, 7130/7140C, 7135.00 Call, 7025.00 PUT → <b class="stk">
+    const STK_RE = /\b\d{4,5}(?:\.\d+)?(?:\s?\/\s?\d{4,5}(?:\.\d+)?)?\s?(?:PUT|CALL|Put|Call|P|C)\b/g;
+    const hiK = html => String(html).replace(STK_RE, m => `<b class="stk">${m}</b>`);
     const pad = (t, n) => { t = String(t); return esc(t.length >= n ? t + ' ' : t.padEnd(n)); };
     const clock = () => etNow().toTimeString().slice(0, 8) + ' ET';
     const shortSym = v => { const m = v.match(/^(\S+)\s+\S+\s+([\d.]+)\s+(Call|Put)/i);
@@ -1154,9 +1157,14 @@
             #fth-dock #fth-panel #fth-pask .away{display:inline-block;min-width:74px;margin-right:8px;font:700 12px sans-serif}
             #fth-dock #fth-slask .lv{display:inline-block;min-width:58px;margin-right:8px;color:#0d47a1;font-weight:700}
             #fth-dock #fth-slask .lv.nat{min-width:34px}
-            #fth-dock #fth-slask .lt{font:700 13px sans-serif;color:#222;margin-left:4px}
+            #fth-dock #fth-slask .lt{font:700 11px sans-serif;color:#78909c;margin-left:4px}
+            #fth-dock .stk{font-weight:800;color:#111;background:#fff3b0;padding:0 4px;border-radius:3px;font-size:1.12em}
+            #fth-dock td .stk{background:none;padding:0;font-size:1.06em;color:#0d1b2a}
+            /* strikes: the most important thing on the CS / P lines, so big and highlighted (S / B letters stay small) */
+            #fth-dock .fth-ask .stk,#fth-dock #fth-panel #fth-pask .ks,#fth-dock #fth-panel #fth-pask .kl{display:inline-block;margin:0 8px 0 2px;padding:0 7px;border-radius:4px;background:#fff3b0;border:1px solid #e0c34a;color:#111;font:800 16px/22px sans-serif}
+            #fth-dock .fth-ask .stk.sold,#fth-dock #fth-panel #fth-pask .ks{background:#ffe0dc;border-color:#e57373;color:#b71c1c}
             #fth-dock #fth-panel #fth-pask .nat{display:inline-block;min-width:34px;margin-right:8px;color:#0d47a1;font:700 13px sans-serif}
-            #fth-dock #fth-panel #fth-pask .lt{font:700 13px sans-serif;color:#222}
+            #fth-dock #fth-panel #fth-pask .lt{font:700 11px sans-serif;color:#78909c}
             #fth-dock #fth-panel .fth-best:disabled,#fth-dock #fth-panel .fth-rp:disabled{cursor:not-allowed}
             #fth-dock #fth-panel .fth-rp{margin-left:4px;padding:3px 7px;border-radius:4px;border:1px solid #6a1b9a;background:#fff;color:#6a1b9a;font:700 12px sans-serif;cursor:pointer}
             #fth-dock #fth-panel .fth-rp.armed{background:#6a1b9a;color:#fff}
@@ -1316,7 +1324,7 @@
     const cancelArmed = id => cancelArm.id === id && Date.now() - cancelArm.at < CANCEL_ARM_MS;
     const cancelBtn = (id, what) => cancelling === id ? 'cancelling…' :
         `<button type="button" class="fth-order-c${cancelArmed(id) ? ' armed' : ''}" data-id="${esc(id)}" data-what="${esc(what)}" title="Cancel this order (click twice)">${cancelArmed(id) ? 'Sure?' : 'Can'}</button>`;
-    function orderMsg(kind, msg) { formMsg(kind, msg); $('#fth-omsg').show().html(`<span class="t">${esc(msg)}</span> <button type="button" class="x" title="Close this line">✕</button>`).css('color', { ok: '#1b5e20', err: '#b71c1c', warn: '#e65100' }[kind] || '#1565c0'); }
+    function orderMsg(kind, msg) { formMsg(kind, msg); $('#fth-omsg').show().html(`<span class="t">${hiK(esc(msg))}</span> <button type="button" class="x" title="Close this line">✕</button>`).css('color', { ok: '#1b5e20', err: '#b71c1c', warn: '#e65100' }[kind] || '#1565c0'); }
     function cancelClick(id, what) {
         if (cancelling) return orderMsg('warn', 'One cancel at a time — wait for the other one to finish.');
         if (!cancelArmed(id)) {
@@ -1410,7 +1418,7 @@
         if (cancelling || marketing) return orderMsg('warn', 'Another change is running — wait for it to finish.');
         const type = d.type || 'limit', sp = d.kind === 'sp';
         editArm = null; $('#fth-omsg').hide();
-        $('#fth-oedit').data({ id: d.id, what: d.what, kind: sp ? 'sp' : '' }).html(`<b>Edit</b> ${esc(d.what)}: &nbsp;Qty <input class="q" type="number" min="1" step="1" value="${esc(d.qty)}"> ` +
+        $('#fth-oedit').data({ id: d.id, what: d.what, kind: sp ? 'sp' : '' }).html(`<b>Edit</b> ${hiK(esc(d.what))}: &nbsp;Qty <input class="q" type="number" min="1" step="1" value="${esc(d.qty)}"> ` +
             `Type <select class="t">${(sp ? [['limit', 'Limit']] : [['market', 'Market'], ['limit', 'Limit'], ['stop', 'Stop']]).map(([v, t]) => `<option value="${v}"${v === type ? ' selected' : ''}>${t}</option>`).join('')}</select> ` +
             `Price <input class="p" type="number" min="0.05" step="0.05" value="${esc(d.price)}"${type === 'market' ? ' disabled' : ''}> <button type="button" class="s">Save</button> <button type="button" class="x">✕</button>`).show();
     }
@@ -1587,7 +1595,7 @@
                 const color = /cancel|reject|expire/i.test(all) ? '#777' : /partial/i.test(all) ? '#e65100' : /bought|sold|filled/i.test(all) ? '#d8232a' : '#0d47a1';
                 const status = st.filter(Boolean).map(v => { const m = v.match(/^(.*?)(\s*@.*)$/); return m ? `<b>${esc(m[1])}</b>${esc(m[2])}` : `<b>${esc(v)}</b>`; }).join('<br>') || esc(all);
                 const isOpen = can || st.some(s => /\bopen\b/i.test(s)) && !/cancel|reject|expire|filled|bought|sold/i.test(all);
-                rows += `<tr><td>${col(0).split('<br>')[0]}</td><td>${col(1)}</td><td class="r">${col(2)}</td><td class="s">${col(3)}</td><td>${col(4)}</td><td class="r">${col(5)}</td>` +
+                rows += `<tr><td>${col(0).split('<br>')[0]}</td><td>${col(1)}</td><td class="r">${col(2)}</td><td class="s">${hiK(col(3))}</td><td>${col(4)}</td><td class="r">${col(5)}</td>` +
                     `<td class="st" style="color:${color}"><div>${status}</div></td><td class="ac">${isOpen ? orderBtns(tr.id, can && !/partial/i.test(all) && canReplace(td) ? td : null, `${cellLines(td[1]).map(orderText).filter(Boolean).join(' / ')} ${cellLines(td[2]).map(orderText).filter(Boolean)[0] || ''}× ${cellLines(td[3]).map(orderText).filter(Boolean).map(shortSym).join(' / ')}`, can && !/partial/i.test(all) && spLegs(td) ? td : null) : ''}</td></tr>`;
             }
             setList('#fth-orders', rows ? '<table class="fth-orders-table"><thead><tr><th>Date/Time</th><th>Transaction</th><th class="r">Qty</th><th>Symbol</th><th>Type</th>' +
@@ -1699,7 +1707,7 @@
                 const m = p.raw.match(/\s(Call|Put)\b/i), k = m ? m[1][0].toUpperCase() : 'O';
                 if (li === 0) g.shade = count[k]++ % 2;
                 const btn = (send, t, tip, red) => `<button class="fth-legf${red ? ' send' : ''}" data-send="${send}" data-sym="${esc(p.raw)}" data-qty="${-qn(p)}" title="${tip}">${t}</button>`;
-                html += `<tr class="${k}${g.shade}${li === 0 && gi > 0 ? ' gs' : ''}"><td>${esc(p.sym)}</td><td class="r"><b style="color:${qn(p) < 0 ? '#b71c1c' : '#1b5e20'}">${esc(p.qty)}</b></td>` +
+                html += `<tr class="${k}${g.shade}${li === 0 && gi > 0 ? ' gs' : ''}"><td>${hiK(esc(p.sym))}</td><td class="r"><b style="color:${qn(p) < 0 ? '#b71c1c' : '#1b5e20'}">${esc(p.qty)}</b></td>` +
                     `<td class="r" title="${esc(p.cost)}">${esc(cost2(p.cost))}</td><td class="r">${esc(p.bid)}</td><td class="r">${esc(p.ask)}</td><td class="r">${distCell(p, leg)}</td><td class="r"><b style="color:${plCol(p.pl)}">${esc(p.pl)}</b></td>` +
                     `<td class="c">${qn(p) > 0 ? `<input type="checkbox" class="fth-pick" data-sym="${esc(p.raw)}"${picked.has(p.raw) ? ' checked' : ''} title="Tick this bought leg, then CS / CSM on a sold leg closes the two together">` : ''}</td><td>` +
                     (leg ? btn('ask', 'SL', `Stop loss: shows a line with the quantity and stop price (${STOP_PRICE} to start) to change, then Send places a Buy Close STOP for this sold leg`) +
@@ -1715,7 +1723,7 @@
     }
     function legMsg(kind, msg) {
         formMsg(kind, msg);
-        $('#fth-legmsg').show().text(msg).css('color', { ok: '#1b5e20', err: '#b71c1c' }[kind] || '#1565c0');
+        $('#fth-legmsg').show().html(hiK(esc(msg))).css('color', { ok: '#1b5e20', err: '#b71c1c' }[kind] || '#1565c0');
     }
     // F / P on a sold leg: Buy Close STOP for that leg, on a fresh order form in the frame. F = fill only, P = fill and SEND.
     // CS: fill an order that closes both legs of the spread at a CS_DEBIT net debit. CSM: the same at
@@ -1844,7 +1852,7 @@
     // CS line under Positions: quantity + debit (editable) and Send
     function csAsk(c, warn) {
         $('#fth-legmsg').hide();
-        $('#fth-slask').data({ mode: 'cs', c, warn, max: c.qty }).html(`<b>Close spread</b> ${esc(c.root)}: &nbsp;<b class="lt">S</b> <b>${c.short}${c.sd}</b> <b class="lt">B</b> <b>${c.long}${c.sd}</b> ` +
+        $('#fth-slask').data({ mode: 'cs', c, warn, max: c.qty }).html(`<b>Close spread</b> ${esc(c.root)}: &nbsp;<b class="lt">S</b> <b class="stk sold">${c.short}${c.sd}</b> <b class="lt">B</b> <b class="stk">${c.long}${c.sd}</b> ` +
             `<b class="lt">Q</b> <input class="q" type="number" min="1" max="${c.qty}" step="1" value="${c.qty}"> ` +
             `<b class="lt" style="color:#0d47a1">D</b> <span class="lv nat" title="Now: sell leg ask − buy leg bid (what closing costs)">…</span> ` +
             `<b class="lt">D</b> <input class="p" type="number" min="0.05" step="0.05" value="${c.price}" title="Debit to send"> <button type="button" class="s send">Send</button> <button type="button" class="x">✕</button>` +
@@ -1881,7 +1889,7 @@
     function slAsk(d) {
         $('#fth-legmsg').hide();
         const max = Math.abs(Number(d.qty));
-        $('#fth-slask').data({ sym: d.sym, max, mode: 'sl' }).html(`<b>Stop loss</b> ${esc(shortSym(d.sym))}: &nbsp;qty <input class="q" type="number" min="1" max="${max}" step="1" value="${max}"> close at $ <input class="p" type="number" min="0.05" step="0.05" value="${STOP_PRICE}"> ` +
+        $('#fth-slask').data({ sym: d.sym, max, mode: 'sl' }).html(`<b>Stop loss</b> ${hiK(esc(shortSym(d.sym)))}: &nbsp;qty <input class="q" type="number" min="1" max="${max}" step="1" value="${max}"> close at $ <input class="p" type="number" min="0.05" step="0.05" value="${STOP_PRICE}"> ` +
             '<button type="button" class="s send">Send</button> <button type="button" class="x">✕</button>').show().find('.p').trigger('focus').trigger('select');
     }
     // Sell on a bought leg: ask quantity + limit price (starts at the bid), then SEND a Sell Close LIMIT, Day
@@ -1889,7 +1897,7 @@
         $('#fth-legmsg').hide();
         const max = Number(d.qty), bid = parseFloat(String(d.bid).replace(/[^\d.]/g, ''));
         const p0 = bid > 0 ? (Math.round(bid * 20) / 20 || 0.05).toFixed(2) : '0.05';
-        $('#fth-slask').data({ sym: d.sym, max, mode: 'sell' }).html(`<b>Sell</b> ${esc(shortSym(d.sym))}: &nbsp;qty <input class="q" type="number" min="1" max="${max}" step="1" value="${max}"> limit $ <input class="p" type="number" min="0.05" step="0.05" value="${p0}"> ` +
+        $('#fth-slask').data({ sym: d.sym, max, mode: 'sell' }).html(`<b>Sell</b> ${hiK(esc(shortSym(d.sym)))}: &nbsp;qty <input class="q" type="number" min="1" max="${max}" step="1" value="${max}"> limit $ <input class="p" type="number" min="0.05" step="0.05" value="${p0}"> ` +
             '<button type="button" class="s send">Send</button> <button type="button" class="x">✕</button>').show().find('.p').trigger('focus').trigger('select');
     }
     async function sellLong(raw, qty, price) {
@@ -2078,7 +2086,7 @@
         if (!msg || (formLog[0] && formLog[0].msg === msg)) return;
         formLog.unshift({ at: clock().slice(0, 8), msg, col: { ok: '#1b5e20', err: '#b71c1c', warn: '#e65100' }[kind] || '#1565c0' });
         formLog.length = Math.min(formLog.length, 12);
-        $('#fth-fmsg').html(formLog.map((l, i) => `<div style="color:${l.col}${i ? ';opacity:.6;font-weight:400' : ''}"><span style="color:#78909c">${l.at}</span> ${esc(l.msg)}</div>`).join(''))[0].scrollTop = 0;
+        $('#fth-fmsg').html(formLog.map((l, i) => `<div style="color:${l.col}${i ? ';opacity:.6;font-weight:400' : ''}"><span style="color:#78909c">${l.at}</span> ${hiK(esc(l.msg))}</div>`).join(''))[0].scrollTop = 0;
     }
     const fSel = sel => { const o = F$(sel + ' option:selected'); return o.length ? orderText(o.text()) : ''; };
     const fVal = sel => orderText(F$(sel).val());
@@ -2133,7 +2141,7 @@
     function status(msg, kind) {
         formMsg(kind, msg);
         const c = { ok: '#1b5e20', err: '#b71c1c', warn: '#e65100' }[kind] || '#333';
-        $('#fth-status').text(msg).css({ color: c, 'white-space': 'pre-line' });
+        $('#fth-status').html(hiK(esc(msg))).css({ color: c, 'white-space': 'pre-line' });
     }
     function setButtons(on) { $('#fth-put, #fth-call, #fth-put2, #fth-call2, #fth-stop, .fth-auto, .fth-fill, .fth-place').prop('disabled', !on).css('opacity', on ? 1 : 0.5); if (poClose) $('.fth-auto, .fth-loop, .fth-best, .fth-rp').prop('disabled', true).css('opacity', .4); }
     function showSpot(s) {
@@ -2294,8 +2302,8 @@
             const start = k0 - (side === 'P' ? 1 : -1) * BEST_EXTRA * STEP, lg = k => side === 'P' ? k - w : k + w;
             const away = Math.abs(curSpot - start).toFixed(1);
             $('#fth-pask').data({ side, mode: 'fbs', plan: { k0, start, w, qty, credit: credit.toFixed(2) } }).html(
-                `<b style="color:#37474f">FBS</b> <b style="color:${side === 'P' ? '#c62828' : '#2e7d32'}">${tag}</b> OPEN: &nbsp;first try sell <b class="lbl">${start}${side}</b> buy <b class="lbl">${lg(start)}${side}</b>` +
-                `<span class="away">${away} away</span> then one strike closer each time, up to sell <b class="lbl">${k0}${side}</b> (pays ${credit.toFixed(2)} now) · ` +
+                `<b style="color:#37474f">FBS</b> <b style="color:${side === 'P' ? '#c62828' : '#2e7d32'}">${tag}</b> OPEN: &nbsp;first try sell <b class="stk sold">${start}${side}</b> buy <b class="stk">${lg(start)}${side}</b>` +
+                `<span class="away">${away} away</span> then one strike closer each time, up to sell <b class="stk sold">${k0}${side}</b> (pays ${credit.toFixed(2)} now) · ` +
                 `qty <b class="lbl">${qty}</b> <b>CREDIT</b> <b class="lbl">${credit.toFixed(2)}</b> ` +
                 '<button type="button" class="s send">Send</button> <button type="button" class="x">✕</button>').show();
             status(`FBS ${tag}: plan ready — click Send to start (real orders), ✕ to drop it.`, 'info');
