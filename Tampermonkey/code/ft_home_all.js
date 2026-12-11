@@ -22,7 +22,7 @@
 
     function main() {
     /* ================= SETTINGS ================= */
-    const BUILD = 52;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
+    const BUILD = 53;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
     const ROOT = 'SPXW';
     const DISTANCE = 50;        // short strike distance from SPX spot
     const WIDTH = 20;           // main spread width (long = short -/+ 20), changed with wide ▲▼
@@ -1112,7 +1112,8 @@
             #fth-dock #fth-orders tbody tr:nth-child(even) td{background:#f1f5f9}
             #fth-dock #fth-orders td.s{color:#0b62b5}
             /* Status + Action: compact, no gap between them (long status text wraps instead of widening the column) */
-            #fth-dock #fth-orders td.st{white-space:normal;max-width:150px;padding-right:2px}
+            #fth-dock #fth-orders td.st{padding-right:2px}
+            #fth-dock #fth-orders td.st>div{white-space:normal;max-width:130px;overflow-wrap:anywhere}   /* a td ignores max-width, a div inside it doesn't */
             #fth-dock #fth-orders td.ac{white-space:nowrap;padding-left:2px;width:1%}
             #fth-dock #fth-orders td.ac button{margin:0 2px 0 0;padding:0 4px!important}
             #fth-dock #fth-orders .fth-order-c{cursor:pointer;padding:0 6px;border:1px solid #b71c1c;border-radius:3px;background:#fff;color:#b71c1c;font:700 10px/13px sans-serif}
@@ -1221,7 +1222,6 @@
         $('#fth-formx').on('click', () => { showForm(false); openFormPanel(); });
         $('#fth-orders').on('click', '.fth-order-c', function () { cancelClick(this.dataset.id, this.dataset.what); });
         $('#fth-orders').on('click', '.fth-order-e', function () { editOpen(this.dataset); });
-        $('#fth-orders').on('click', '.fth-order-fe', function () { ftEdit(this.dataset.id, this.dataset.what); });
         $('#fth-omsg').on('click', '.x', () => {        // close the line; a waiting "Sure?" is called off too
             $('#fth-omsg').hide();
             cancelArm = { id: null, at: 0 }; marketArm = { id: null, at: 0 };
@@ -1392,10 +1392,10 @@
     let editArm = null;
     function editOpen(d) {
         if (cancelling || marketing) return orderMsg('warn', 'Another change is running — wait for it to finish.');
-        const type = d.type || 'limit';
+        const type = d.type || 'limit', sp = d.kind === 'sp';
         editArm = null; $('#fth-omsg').hide();
-        $('#fth-oedit').data({ id: d.id, what: d.what }).html(`<b>Edit</b> ${esc(d.what)}: &nbsp;Qty <input class="q" type="number" min="1" step="1" value="${esc(d.qty)}"> ` +
-            `Type <select class="t">${[['market', 'Market'], ['limit', 'Limit'], ['stop', 'Stop']].map(([v, t]) => `<option value="${v}"${v === type ? ' selected' : ''}>${t}</option>`).join('')}</select> ` +
+        $('#fth-oedit').data({ id: d.id, what: d.what, kind: sp ? 'sp' : '' }).html(`<b>Edit</b> ${esc(d.what)}: &nbsp;Qty <input class="q" type="number" min="1" step="1" value="${esc(d.qty)}"> ` +
+            `Type <select class="t">${(sp ? [['limit', 'Limit']] : [['market', 'Market'], ['limit', 'Limit'], ['stop', 'Stop']]).map(([v, t]) => `<option value="${v}"${v === type ? ' selected' : ''}>${t}</option>`).join('')}</select> ` +
             `Price <input class="p" type="number" min="0.05" step="0.05" value="${esc(d.price)}"${type === 'market' ? ' disabled' : ''}> <button type="button" class="s">Save</button> <button type="button" class="x">✕</button>`).show();
     }
     const editDisarm = () => { editArm = null; $('#fth-oedit .s').text('Save').removeClass('armed'); };
@@ -1406,6 +1406,7 @@
         if (!(Number.isInteger(qty) && qty >= 1)) return orderMsg('err', '✖ Quantity must be a whole number, 1 or more.');
         if (otype !== 'market' && !(p > 0 && Math.abs(p * 100 - Math.round(p * 100)) < 1e-6)) return orderMsg('err', '✖ Enter a price like 1.00.');
         const chg = { qty, otype, price: otype === 'market' ? '' : p.toFixed(2) };
+        if ($e.data('kind') === 'sp') { editDisarm(); $e.hide(); return replaceSpread($e.data('id'), $e.data('what'), { qty, price: p }); }   // spread: Save sends
         if (!editArm || Date.now() - editArm > CANCEL_ARM_MS) {
             editArm = Date.now(); $e.find('.s').text('Sure?').addClass('armed');
             setTimeout(() => { if (editArm && Date.now() - editArm >= CANCEL_ARM_MS) editDisarm(); }, CANCEL_ARM_MS + 50);
@@ -1497,42 +1498,62 @@
         } finally { marketing = null; busy = false; setButtons(true); loadOrders(); }
     }
     const orderText = value => String(value || '').replace(/\s+/g, ' ').trim();
-    // ftEdit = Firstrade's own Edit: for every open order that isn't a stop-loss leg (those keep the Edit line above).
-    // Opens Order Status in the order frame, clicks Firstrade's Edit link for this order and shows the frame full
-    // size, so you get exactly Firstrade's edit screen and send the change yourself.
-    const ftEditBtn = (id, what) => cancelling || marketing ? '' :
-        ` <button type="button" class="fth-order-e fth-order-fe" data-id="${esc(id)}" data-what="${esc(what)}" title="Edit this order on Firstrade's own Edit screen">Edit</button>`;
-    async function ftEdit(id, what) {
-        if (cancelling || marketing) return orderMsg('warn', 'Another change is running — wait for it to finish.');
+    /* Edit on a spread order: the same edit line (Qty, Type, Price, Save). Save sends at once: the old spread order is
+       cancelled (must be confirmed cancelled), then the same spread is placed with the new quantity / price.
+       Spreads: Limit only (credit to open, debit to close). */
+    const spLegs = td => {                      // two-leg SPX spread order on Order Status → { side, short, long, close, exp }
+        const tx = cellLines(td[1]).map(orderText).filter(Boolean), sy = cellLines(td[3]).map(orderText).filter(Boolean);
+        if (tx.length !== 2 || sy.length !== 2) return null;
+        const legs = sy.map((v, i) => { const m = v.match(/(\d\d\/\d\d\/\d{4}).*?([\d.]+)\s+(PUT|CALL)\b/i) || v.match(/(\d\d\/\d\d\/\d{4})\s+([\d.]+)\s+(Put|Call)/i);
+            return m ? { exp: m[1], K: parseFloat(m[2]), sd: m[3][0].toUpperCase(), t: tx[i] } : null; });
+        if (legs.some(x => !x) || legs[0].sd !== legs[1].sd || legs[0].exp !== legs[1].exp) return null;
+        const close = legs.every(x => /close/i.test(x.t)), open = legs.every(x => /open/i.test(x.t));
+        if (close === open) return null;
+        const sh = legs.find(x => close ? /^buy/i.test(x.t) : /^sell/i.test(x.t)), lg = legs.find(x => x !== sh);
+        if (!sh || !lg) return null;
+        return { side: sh.sd, short: sh.K, long: lg.K, close, exp: sh.exp };
+    };
+    const spEditBtn = (id, what, td) => cancelling || marketing ? '' :
+        ` <button type="button" class="fth-order-e" data-kind="sp" data-id="${esc(id)}" data-what="${esc(what)}" data-qty="${esc(cellLines(td[2])[0] || '')}" data-type="limit" data-price="${esc((txt(td[5]).match(/\d+\.?\d*/) || [''])[0])}" title="Edit quantity or price, Save sends it (the old order is cancelled first)">Edit</button>`;
+    async function replaceSpread(id, what, chg) {
         if (busy || autoBusy || loop || rp || best) return orderMsg('err', '✖ Another order is in progress — try again when it finishes.');
-        busy = true;
-        orderMsg('info', `Opening Firstrade's Edit for ${what}…`);
+        marketing = id;
+        let step = 'before', name = what;
+        const wasClose = poClose;
         try {
-            frameUsed = Date.now();
-            if (!frame || !frame.isConnected) {
-                frame = document.createElement('iframe');
-                frame.name = frame.id = FRAME;
-                frame.src = '/cgi-bin/main#/cgi-bin/orderstatus';
-                Object.assign(frame.style, { position: 'fixed', zIndex: 99998, border: '2px solid #1565c0', background: '#fff' });
-                showForm(false);
-                document.body.appendChild(frame);
-            } else {
-                await waitFor(() => FW().headerChange, 8000, 'the Firstrade page');
-                FW().headerChange('/cgi-bin/orderstatus');
-            }
-            const d = () => frame.contentWindow.document;
-            const link = await waitFor(() => { const r = d().getElementById(id); return r && r.querySelector('.edi2'); }, 15000, 'that order on Order Status');
-            await sleep(400);                                        // let Firstrade attach its click handlers
-            const row = d().getElementById(id), a = row && row.querySelector('.edi2');
-            if (!a) throw new Error('Firstrade shows no Edit for this order (already filled or cancelled?)');
-            hideOldPanel();
-            a.click();
-            showForm(true);
-            orderMsg('ok', `Firstrade's Edit is open for ${what} — change it there and send it yourself. ✕ Hide closes the view.`);
-        } catch (e) { orderMsg('err', `✖ Could not open Firstrade's Edit: ${e.message}`); log('ft edit', e); }
-        finally { busy = false; }
+            const et = etNow(), hm = et.getHours() * 100 + et.getMinutes();
+            if (et.getDay() % 6 === 0 || hm < 930 || hm >= 1600) throw new Error('orders can only be changed 9:30 am – 4:00 pm ET');
+            const doc = await fetchDoc('/cgi-bin/orderstatus'), tr = doc.getElementById(id);
+            if (!tr) throw new Error('that order is not on Order Status any more');
+            const td = tr.querySelectorAll('td'), L = td.length >= 9 ? spLegs(td) : null;
+            if (!L) throw new Error('could not read that spread order');
+            if (!tr.querySelector('.can')) throw new Error('Firstrade shows no Cancel for this order (already filled or cancelled?)');
+            if (/partial|filled|bought|sold/i.test(txt(td[8]))) throw new Error('part of it is already filled — do this one by hand');
+            if (L.exp !== todayET()) throw new Error(`only today's (${todayET()}) spreads can be changed here`);
+            const w = Math.abs(L.short - L.long), k = { short: L.short, long: L.long };
+            if (!(chg.price > 0 && chg.price < w)) throw new Error(`the price must be above 0 and below the width (${w})`);
+            name = `${L.close ? 'CLOSE' : 'OPEN'} ${L.short}/${L.long}${L.side} x${chg.qty} @ ${chg.price.toFixed(2)} ${L.close ? 'debit' : 'credit'}`;
+            step = 'cancelling';
+            orderMsg('info', `Cancelling ${what}…`);
+            const st = await cancelOrder(id, what, true);
+            if (!st) throw new Error('the cancel was not confirmed');
+            step = 'cancelled';
+            if (/partial|filled|bought|sold/i.test(st)) throw new Error(`part of it filled before the cancel (${st})`);
+            orderMsg('info', `Old order cancelled — sending ${name}…`);
+            step = 'sending';
+            poClose = L.close;
+            const r = await placeNow(L.side, w, { k, qty: chg.qty, credit: chg.price.toFixed(2) }, true, true);
+            if (!r.sent) throw new Error($('#fth-status').text().replace(/^[✖⚠✔]\s*/, '') || 'not sent');
+            const o = r.out || {};
+            orderMsg('ok', `✔ NEW ORDER SENT: ${name} — ${o.state === 'filled' ? 'FILLED' : o.state === 'pending' ? 'working (open)' : 'check Order Status'}. The old order was cancelled.`);
+        } catch (e) {
+            orderMsg('err', step === 'before' ? `✖ Nothing changed, your order is still working: ${e.message}.`
+                : step === 'cancelling' ? `✖ NO new order was sent: ${e.message}. Check Order Status.`
+                : `✖ YOUR OLD ORDER IS CANCELLED and NO new order went out: ${e.message}. Check Order Status.`);
+            log('replace spread error', step, e);
+        } finally { poClose = wasClose; marketing = null; loadOrders(); loadPositions(true); }
     }
-    const orderBtns = (id, td, what, fe) => cancelBtn(id, what) + (td ? (typeOf(td) === 'market' ? '' : marketBtn(id, what)) + editBtn(id, what, td) : fe ? ftEditBtn(id, what) : '');
+    const orderBtns = (id, td, what, sp) => cancelBtn(id, what) + (td ? (typeOf(td) === 'market' ? '' : marketBtn(id, what)) + editBtn(id, what, td) : sp ? spEditBtn(id, what, sp) : '');
     async function loadOrders() {
         if (ordersBusy) return; ordersBusy = true; refreshActivity('orders', true);
         try {
@@ -1543,7 +1564,7 @@
                 const td = tr.querySelectorAll('td');
                 if (td.length < 9) continue;
                 const col = i => cellLines(td[i]).map(v => esc(orderText(v))).join('<br>');     // one line per leg, like Firstrade
-                const can = !!tr.querySelector('.can'), fe = !!tr.querySelector('.edi2'), cell = td[8].cloneNode(true);   // .can / .edi2 = Firstrade's own Cancel / Edit links
+                const can = !!tr.querySelector('.can'), cell = td[8].cloneNode(true);             // .can = Firstrade's own Cancel link
                 cell.querySelectorAll('.can, .edi2').forEach(x => x.remove());
                 const divs = [...cell.querySelectorAll('div')].map(txt).filter(Boolean), st = divs.length ? divs : [txt(cell)];
                 const all = st.filter(Boolean).join(' / ') || 'Status unavailable';
@@ -1551,7 +1572,7 @@
                 const status = st.filter(Boolean).map(v => { const m = v.match(/^(.*?)(\s*@.*)$/); return m ? `<b>${esc(m[1])}</b>${esc(m[2])}` : `<b>${esc(v)}</b>`; }).join('<br>') || esc(all);
                 const isOpen = can || st.some(s => /\bopen\b/i.test(s)) && !/cancel|reject|expire|filled|bought|sold/i.test(all);
                 rows += `<tr><td>${col(0).replace('<br>', ' ')}</td><td>${col(1)}</td><td class="r">${col(2)}</td><td class="s">${col(3)}</td><td>${col(4)}</td><td class="r">${col(5)}</td>` +
-                    `<td class="st" style="color:${color}">${status}</td><td class="ac">${isOpen ? orderBtns(tr.id, can && !/partial/i.test(all) && canReplace(td) ? td : null, `${cellLines(td[1]).map(orderText).filter(Boolean).join(' / ')} ${cellLines(td[2]).map(orderText).filter(Boolean)[0] || ''}× ${cellLines(td[3]).map(orderText).filter(Boolean).map(shortSym).join(' / ')}`, fe) : ''}</td></tr>`;
+                    `<td class="st" style="color:${color}"><div>${status}</div></td><td class="ac">${isOpen ? orderBtns(tr.id, can && !/partial/i.test(all) && canReplace(td) ? td : null, `${cellLines(td[1]).map(orderText).filter(Boolean).join(' / ')} ${cellLines(td[2]).map(orderText).filter(Boolean)[0] || ''}× ${cellLines(td[3]).map(orderText).filter(Boolean).map(shortSym).join(' / ')}`, can && !/partial/i.test(all) && spLegs(td) ? td : null) : ''}</td></tr>`;
             }
             setList('#fth-orders', rows ? '<table class="fth-orders-table"><thead><tr><th>Date/Time</th><th>Transaction</th><th class="r">Qty</th><th>Symbol</th><th>Type</th>' +
                 `<th class="r">Price</th><th>Status</th><th>Action</th></tr></thead><tbody>${rows}</tbody></table>` : 'No orders.');
