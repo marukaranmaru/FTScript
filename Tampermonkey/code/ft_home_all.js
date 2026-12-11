@@ -22,7 +22,7 @@
 
     function main() {
     /* ================= SETTINGS ================= */
-    const BUILD = 39;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
+    const BUILD = 40;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
     const ROOT = 'SPXW';
     const DISTANCE = 50;        // short strike distance from SPX spot
     const WIDTH = 20;           // main spread width (long = short -/+ 20), changed with wide ▲▼
@@ -1200,7 +1200,7 @@
         $('#fth-omsg').on('click', '.x', () => {        // close the line; a waiting "Sure?" is called off too
             $('#fth-omsg').hide();
             cancelArm = { id: null, at: 0 }; marketArm = { id: null, at: 0 };
-            $('#fth-orders .fth-order-c.armed').removeClass('armed').text('Cancel'); $('#fth-orders .fth-order-m.armed').removeClass('armed').text('Mkt');
+            $('#fth-orders .fth-order-c.armed').removeClass('armed').text('Can'); $('#fth-orders .fth-order-m.armed').removeClass('armed').text('Mkt');
             if (editArm) editDisarm();
         });
         $('#fth-slask').on('click', '.s', slFill).on('click', '.x', () => $('#fth-slask').hide()).on('keydown', '.p, .q', e => { if (e.key === 'Enter') slFill(); });
@@ -1288,13 +1288,13 @@
     let cancelArm = { id: null, at: 0 }, cancelling = null;
     const cancelArmed = id => cancelArm.id === id && Date.now() - cancelArm.at < CANCEL_ARM_MS;
     const cancelBtn = (id, what) => cancelling === id ? 'cancelling…' :
-        `<button type="button" class="fth-order-c${cancelArmed(id) ? ' armed' : ''}" data-id="${esc(id)}" data-what="${esc(what)}" title="Cancel this order (click twice)">${cancelArmed(id) ? 'Sure?' : 'Cancel'}</button>`;
+        `<button type="button" class="fth-order-c${cancelArmed(id) ? ' armed' : ''}" data-id="${esc(id)}" data-what="${esc(what)}" title="Cancel this order (click twice)">${cancelArmed(id) ? 'Sure?' : 'Can'}</button>`;
     function orderMsg(kind, msg) { formMsg(kind, msg); $('#fth-omsg').show().html(`<span class="t">${esc(msg)}</span> <button type="button" class="x" title="Close this line">✕</button>`).css('color', { ok: '#1b5e20', err: '#b71c1c', warn: '#e65100' }[kind] || '#1565c0'); }
     function cancelClick(id, what) {
         if (cancelling) return orderMsg('warn', 'One cancel at a time — wait for the other one to finish.');
         if (!cancelArmed(id)) {
             cancelArm = { id, at: Date.now() };
-            $('#fth-orders .fth-order-c').each(function () { const on = this.dataset.id === id; $(this).toggleClass('armed', on).text(on ? 'Sure?' : 'Cancel'); });
+            $('#fth-orders .fth-order-c').each(function () { const on = this.dataset.id === id; $(this).toggleClass('armed', on).text(on ? 'Sure?' : 'Can'); });
             return orderMsg('warn', `Cancel ${what}? Click Sure? within ${CANCEL_ARM_MS / 1000} s.`);
         }
         cancelArm = { id: null, at: 0 };
