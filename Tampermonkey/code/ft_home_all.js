@@ -22,7 +22,7 @@
 
     function main() {
     /* ================= SETTINGS ================= */
-    const BUILD = 37;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
+    const BUILD = 38;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
     const ROOT = 'SPXW';
     const DISTANCE = 50;        // short strike distance from SPX spot
     const WIDTH = 20;           // main spread width (long = short -/+ 20), changed with wide ▲▼
@@ -173,6 +173,7 @@
     /* ---------- SPX spot ---------- */
     // SPX quote: last price plus today's change (from the change tag, or last minus previous close).
     let chgWarned = false;
+    let hlWarned = false;
     function fetchQuote(sym) {
         return new Promise(res => {
             $.ajax({ type: 'GET', url: '/cgi-bin/getxml', timeout: 3000, cache: false, dataType: 'text', data: 'page=quo&quoteSymbol=' + encodeURIComponent(sym) + '&force=0',
@@ -192,7 +193,10 @@
                         let pct = num(['changepercent', 'change_percent', 'pctchange', 'pct_change', 'chgpct', 'percentchange', 'percent', 'pct']);
                         if (isNaN(pct) && !isNaN(chg)) pct = chg / (last - chg) * 100;
                         if (isNaN(chg) && !chgWarned && (chgWarned = true)) log('SPX quote has no change field — raw:', String(x).slice(0, 800));
-                        res({ last, chg, pct });
+                        const hi = num(['high', 'dayhigh', 'day_high', 'todayhigh', 'today_high', 'hi', 'highprice', 'high_price']);
+                        const lo = num(['low', 'daylow', 'day_low', 'todaylow', 'today_low', 'lo', 'lowprice', 'low_price']);
+                        if ((isNaN(hi) || isNaN(lo)) && !hlWarned && (hlWarned = true)) log('SPX quote has no day high/low — raw:', String(x).slice(0, 800));
+                        res({ last, chg, pct, hi: hi > 1000 ? hi : NaN, lo: lo > 1000 ? lo : NaN });
                     } catch (e) { res(null); }
                 }, error: () => res(null) });
         });
@@ -238,7 +242,7 @@
                 goodSym = s;
                 let { chg, pct } = q;
                 if (isNaN(chg)) ({ chg, pct } = spxHeaderChange());
-                return { spot: q.last, chg, pct, src: 'quote ' + s };
+                return { spot: q.last, chg, pct, hi: q.hi, lo: q.lo, src: 'quote ' + s };
             }
         }
         const hdr = $('#mkt-ind-qt-sp500').contents().first().text().replace(/,/g, '');   // page header S&P 500
@@ -1183,7 +1187,7 @@
           </style>
           <div id="fth-box-orders" class="fth-box fth-rs fth-lbox"><div class="fth-h fth-hd">Order Status <b id="fth-build" title="Build number: goes up by 1 with every change" style="background:#16406f;color:#fff;border-radius:3px;padding:0 5px">#${BUILD}</b> · <span id="fth-otime">loading…</span> <span id="fth-orders-refresh" class="fth-refresh" role="img" aria-label="Order Status idle" title="Order Status idle">↻</span><button type="button" class="fth-ar" data-p="orders"></button></div><div id="fth-orders" class="fth-list" style="max-height:9vh"></div><div id="fth-oedit" class="fth-ask"></div><div id="fth-omsg"></div></div>
           <div id="fth-box-pos" class="fth-box fth-rs fth-lbox"><div class="fth-h fth-hd">Positions · <span id="fth-ptime">loading…</span> <span id="fth-positions-refresh" class="fth-refresh" role="img" aria-label="Positions idle" title="Positions idle">↻</span><button type="button" class="fth-ar" data-p="pos"></button><button type="button" id="fth-as" title="When a stop on a sold leg fills, automatically SELL that spread's bought leg with a limit order at the price the stop filled at. Real orders, no confirmation."></button></div><div class="fth-spotline">SPX spot <b id="fth-spot" style="font-size:16px">…</b>
-               <b id="fth-chg" style="font-size:13px;margin-left:4px"></b> <span id="fth-src" style="color:#777;font-size:11px">loading…</span></div><div id="fth-pos" class="fth-list"></div>
+               <b id="fth-chg" style="font-size:13px;margin-left:4px"></b> <span id="fth-lh" style="margin-left:10px;font-size:12px;color:#455a64"></span> <span id="fth-src" style="color:#777;font-size:11px">loading…</span></div><div id="fth-pos" class="fth-list"></div>
             <div id="fth-slask" class="fth-ask"></div>
             <div id="fth-legmsg" style="display:none"></div></div>
         </div>`).appendTo('body');
@@ -1989,6 +1993,17 @@
         $('#fth-spot').text(s.spot.toFixed(2)).css('color', col);
         $('#fth-chg').text(isNaN(s.chg) ? '' : (up ? '▲ +' : down ? '▼ ' : '') + s.chg.toFixed(2) +
                            (isNaN(s.pct) ? '' : ' (' + (s.pct > 0 ? '+' : '') + s.pct.toFixed(2) + '%)')).css('color', col);
+        // day's low / high: from the quote; if Firstrade doesn't send them, the lowest / highest seen today on this page
+        let lo = s.lo, hi = s.hi, seen = false;
+        if (isNaN(lo) || isNaN(hi)) {
+            let m = {}; try { m = JSON.parse(localStorage.getItem('fthSpxLH') || '{}'); } catch (e) {}
+            if (m.d !== todayET()) m = { d: todayET(), lo: s.spot, hi: s.spot };
+            m.lo = Math.min(m.lo, s.spot); m.hi = Math.max(m.hi, s.spot);
+            try { localStorage.setItem('fthSpxLH', JSON.stringify(m)); } catch (e) {}
+            if (isNaN(lo)) { lo = m.lo; seen = true; } if (isNaN(hi)) { hi = m.hi; seen = true; }
+        }
+        $('#fth-lh').html(`L <b>${lo.toFixed(2)}</b> · H <b>${hi.toFixed(2)}</b>`)
+            .attr('title', seen ? "Day's low / high as seen on this page today (Firstrade's quote has no high/low)" : "Day's low / high");
         $('#fth-src').text(s.src.replace('$', '')); recompute(); updateDist();
     }
     // automatic sell strike: quote every strike from just out of the money to AUTO_RANGE away,
