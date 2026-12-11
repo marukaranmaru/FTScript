@@ -1113,7 +1113,7 @@
             #fth-dock #fth-orders td.s{color:#0b62b5}
             /* Status + Action: compact, no gap between them (long status text wraps instead of widening the column) */
             #fth-dock #fth-orders td.st{white-space:normal;max-width:150px;padding-right:2px}
-            #fth-dock #fth-orders td.ac{white-space:nowrap;padding-left:2px;width:1%;font-size:0}
+            #fth-dock #fth-orders td.ac{white-space:nowrap;padding-left:2px;width:1%}
             #fth-dock #fth-orders td.ac button{margin:0 2px 0 0;padding:0 4px!important}
             #fth-dock #fth-orders .fth-order-c{cursor:pointer;padding:0 6px;border:1px solid #b71c1c;border-radius:3px;background:#fff;color:#b71c1c;font:700 10px/13px sans-serif}
             #fth-dock #fth-orders .fth-order-e{cursor:pointer;padding:0 6px;border:1px solid #1565c0;border-radius:3px;background:#fff;color:#1565c0;font:700 10px/13px sans-serif}
