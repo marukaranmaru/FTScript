@@ -22,7 +22,7 @@
 
     function main() {
     /* ================= SETTINGS ================= */
-    const BUILD = 51;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
+    const BUILD = 52;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
     const ROOT = 'SPXW';
     const DISTANCE = 50;        // short strike distance from SPX spot
     const WIDTH = 20;           // main spread width (long = short -/+ 20), changed with wide ▲▼
@@ -1111,6 +1111,10 @@
             #fth-dock .fth-lbox tbody tr:hover td{box-shadow:inset 0 0 0 99px rgba(21,101,192,.07)}
             #fth-dock #fth-orders tbody tr:nth-child(even) td{background:#f1f5f9}
             #fth-dock #fth-orders td.s{color:#0b62b5}
+            /* Status + Action: compact, no gap between them (long status text wraps instead of widening the column) */
+            #fth-dock #fth-orders td.st{white-space:normal;max-width:150px;padding-right:2px}
+            #fth-dock #fth-orders td.ac{white-space:nowrap;padding-left:2px;width:1%;font-size:0}
+            #fth-dock #fth-orders td.ac button{margin:0 2px 0 0;padding:0 4px!important}
             #fth-dock #fth-orders .fth-order-c{cursor:pointer;padding:0 6px;border:1px solid #b71c1c;border-radius:3px;background:#fff;color:#b71c1c;font:700 10px/13px sans-serif}
             #fth-dock #fth-orders .fth-order-e{cursor:pointer;padding:0 6px;border:1px solid #1565c0;border-radius:3px;background:#fff;color:#1565c0;font:700 10px/13px sans-serif}
             #fth-dock .fth-ask{display:none;padding:4px 6px;background:#fffde7;border-top:1px solid #e0d9a8;font:12px/20px Lato,Arial,sans-serif}
@@ -1547,7 +1551,7 @@
                 const status = st.filter(Boolean).map(v => { const m = v.match(/^(.*?)(\s*@.*)$/); return m ? `<b>${esc(m[1])}</b>${esc(m[2])}` : `<b>${esc(v)}</b>`; }).join('<br>') || esc(all);
                 const isOpen = can || st.some(s => /\bopen\b/i.test(s)) && !/cancel|reject|expire|filled|bought|sold/i.test(all);
                 rows += `<tr><td>${col(0).replace('<br>', ' ')}</td><td>${col(1)}</td><td class="r">${col(2)}</td><td class="s">${col(3)}</td><td>${col(4)}</td><td class="r">${col(5)}</td>` +
-                    `<td style="color:${color}">${status}</td><td>${isOpen ? orderBtns(tr.id, can && !/partial/i.test(all) && canReplace(td) ? td : null, `${cellLines(td[1]).map(orderText).filter(Boolean).join(' / ')} ${cellLines(td[2]).map(orderText).filter(Boolean)[0] || ''}× ${cellLines(td[3]).map(orderText).filter(Boolean).map(shortSym).join(' / ')}`, fe) : ''}</td></tr>`;
+                    `<td class="st" style="color:${color}">${status}</td><td class="ac">${isOpen ? orderBtns(tr.id, can && !/partial/i.test(all) && canReplace(td) ? td : null, `${cellLines(td[1]).map(orderText).filter(Boolean).join(' / ')} ${cellLines(td[2]).map(orderText).filter(Boolean)[0] || ''}× ${cellLines(td[3]).map(orderText).filter(Boolean).map(shortSym).join(' / ')}`, fe) : ''}</td></tr>`;
             }
             setList('#fth-orders', rows ? '<table class="fth-orders-table"><thead><tr><th>Date/Time</th><th>Transaction</th><th class="r">Qty</th><th>Symbol</th><th>Type</th>' +
                 `<th class="r">Price</th><th>Status</th><th>Action</th></tr></thead><tbody>${rows}</tbody></table>` : 'No orders.');
