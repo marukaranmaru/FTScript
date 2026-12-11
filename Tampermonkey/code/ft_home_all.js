@@ -22,7 +22,7 @@
 
     function main() {
     /* ================= SETTINGS ================= */
-    const BUILD = 36;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
+    const BUILD = 37;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
     const ROOT = 'SPXW';
     const DISTANCE = 50;        // short strike distance from SPX spot
     const WIDTH = 20;           // main spread width (long = short -/+ 20), changed with wide ▲▼
@@ -425,7 +425,7 @@
             await orderForm();
             const qty = ov ? ov.qty : parseInt($('#fth-qty').val(), 10);
             const credit = ov ? ov.credit : $('#fth-credit').val().trim();
-            if (!(qty >= 1 && (poClose || qty <= qtyMax()))) throw new Error('contracts must be 1-' + qtyMax());   // closing: Positions is checked instead
+            if (!(qty >= 1 && (poClose || limitOverride || qty <= qtyMax()))) throw new Error('contracts must be 1-' + qtyMax());   // closing: Positions is checked instead
             if (!(parseFloat(credit) > 0 && parseFloat(credit) < w)) throw new Error('bad credit ' + credit);
             const et = etNow(), hm = et.getHours() * 100 + et.getMinutes();
             if (!poClose && hm >= 1400) status('⚠ After 2:00 pm ET Firstrade blocks opening same-day options; preview will likely be rejected.', 'warn');
@@ -913,7 +913,7 @@
             const w = Math.abs(parseFloat(F$('#option_strike2').val()) - parseFloat(F$('#option_strike3').val()));
             const qty = parseInt(F$('#option_contracts3').val(), 10);
             if (!(w > 0) || !(qty > 0)) return status('✖ Preview blocked: could not read strikes / contracts from the form', 'err');
-            const why = f.close ? await closeCheck(side, f.k, qty) : limitCheck(side, w, qty);
+            const why = f.close ? await closeCheck(side, f.k, qty) : limitOverride ? null : limitCheck(side, w, qty);
             if (why) { status('✖ Preview blocked: ' + why, 'err'); log('preview blocked', why); return; }
             // Firstrade sometimes hasn't loaded a leg's bid/ask yet: reload it before previewing
             status('Checking Firstrade quotes on the form…');
@@ -1137,6 +1137,8 @@
             #fth-dock #fth-panel>#fth-pask{max-width:none}
             #fth-dock #fth-panel #fth-pask .away{display:inline-block;min-width:74px;margin-right:8px;font:700 12px sans-serif}
             #fth-dock #fth-panel #fth-pask .nat{display:inline-block;min-width:92px;margin-right:10px;color:#0d47a1;font:700 12px sans-serif}
+            #fth-dock #fth-panel .fth-place.armed{background:#e65100!important}
+            #fth-dock #fth-panel #fth-pask .s.armed{background:#e65100}
             #fth-dock #fth-panel .fth-pask{margin-left:4px;padding:3px 6px;border-radius:4px;background:#fff;font:700 12px sans-serif;cursor:pointer}
             #fth-dock #fth-panel .fth-reset{display:none}   /* reset: not needed any more */
             #fth-dock #fth-panel .fth-mode{margin-left:10px;font:700 12px sans-serif;cursor:pointer;user-select:none}
@@ -2081,8 +2083,22 @@
     }
 
     // P: place now: fill this row's spread, Preview (limit + quote checks) and SEND, in one click
-    async function placeNow(side, w, ov = null) {
+    // Over Max Contracts: warn and ask (the button turns to Sure?); a 2nd click within 6 s places it anyway
+    let limitOverride = false, overArm = { key: null, at: 0 };
+    function overAsk(side, w, qty, key, $btn, label) {
+        if (poClose) return true;
+        const over = limitCheck(side, w, qty);
+        if (!over) return true;
+        if (overArm.key === key && Date.now() - overArm.at < 6000) { overArm = { key: null, at: 0 }; $btn.text(label).removeClass('armed'); return 'override'; }
+        overArm = { key, at: Date.now() };
+        $btn.text('Sure?').addClass('armed');
+        setTimeout(() => { if (overArm.key === key) { overArm = { key: null, at: 0 }; $btn.text(label).removeClass('armed'); } }, 6000);
+        status(`⚠ Over Max Contracts: ${over}\nClick Sure? within 6 s to place it anyway.`, 'warn');
+        return false;
+    }
+    async function placeNow(side, w, ov = null, override = false) {
         if (busy || autoBusy) return;                               // one order at a time (no double orders)
+        limitOverride = override;
         autoBusy = true; $('.fth-place, .fth-auto').prop('disabled', true).css('opacity', .5);
         const tag = side === 'P' ? 'PUT' : 'CALL';
         // today's orders before sending (fetched while filling, no extra wait), to spot the new one afterwards
@@ -2116,7 +2132,7 @@
             log('place now: outcome', out);
             loadPositions(true);
         } catch (e) { status('✖ NOT placed: ' + e.message, 'err'); log('place now error', e); }
-        finally { autoBusy = false; $('.fth-place, .fth-auto').prop('disabled', false).css('opacity', 1); if (poClose) $('.fth-auto').prop('disabled', true).css('opacity', .4); }
+        finally { limitOverride = false; autoBusy = false; $('.fth-place, .fth-auto').prop('disabled', false).css('opacity', 1); if (poClose) $('.fth-auto').prop('disabled', true).css('opacity', .4); }
     }
 
     function recompute() {
@@ -2239,8 +2255,10 @@
             if (side === 'P' ? !(kl < ks) : !(kl > ks)) return status(`✖ For a ${side === 'P' ? 'put' : 'call'} spread the buy strike must be ${side === 'P' ? 'below' : 'above'} the sell strike.`, 'err');
             if (!(px < w)) return status(`✖ The price must be below the spread width (${w}).`, 'err');
             if (busy || autoBusy || loop) return status('✖ Another order is in progress — try again when it finishes.', 'err');
+            const ok = overAsk(side, w, qty, `white|${side}|${ks}|${kl}|${qty}`, $a.find('.s'), 'Send');
+            if (!ok) return;
             $a.hide();
-            placeNow(side, w, { k: { short: ks, long: kl }, qty, credit: px.toFixed(2) });
+            placeNow(side, w, { k: { short: ks, long: kl }, qty, credit: px.toFixed(2) }, ok === 'override');
         };
         // "now": the current bid/ask difference for the strikes in the line (read-only), every second while it is open
         let natBusy = false;
@@ -2273,7 +2291,12 @@
             status(`Spread width is now ${v} points.`, 'info');
         });
         $('#fth-panel').on('change', '#fth-mode', function () { setPoMode(!this.checked); });
-        $('#fth-panel').on('click', '.fth-place', function () { placeNow($(this).data('side'), $(this).data('w') === 2 || $(this).data('w') === '2' ? WIDTH2 : width); });
+        $('#fth-panel').on('click', '.fth-place', function () {
+            if (busy || autoBusy || loop) return;
+            const side = String($(this).data('side')), w = $(this).data('w') === 2 || $(this).data('w') === '2' ? WIDTH2 : width, qty = parseInt($('#fth-qty').val(), 10);
+            const ok = overAsk(side, w, qty, `red|${side}|${w}|${qty}`, $(this), 'P');
+            if (ok) placeNow(side, w, null, ok === 'override');
+        });
         // PUT / CALL tiles: open one, the other closes. PUT is open when the page loads.
         const openSide = x => $('#fth-panel .fth-side').each(function () { $(this).toggleClass('collapsed', $(this).data('x') !== x); });
         $('#fth-panel').on('click', '.fth-away', function () { openSide($(this).closest('.fth-side').data('x')); });
