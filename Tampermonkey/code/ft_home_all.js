@@ -22,7 +22,7 @@
 
     function main() {
     /* ================= SETTINGS ================= */
-    const BUILD = 55;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
+    const BUILD = 56;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
     const ROOT = 'SPXW';
     const DISTANCE = 50;        // short strike distance from SPX spot
     const WIDTH = 20;           // main spread width (long = short -/+ 20), changed with wide ▲▼
@@ -1236,7 +1236,7 @@
             picked.clear(); if (this.checked) picked.add(this.dataset.sym);
             $('#fth-pos .fth-pick').not(this).prop('checked', false);
         });
-        $('#fth-pos').on('click', '.fth-legf', function () { if (this.dataset.send === 'ask') return slAsk(this.dataset); if (this.dataset.send === 'sell') return sellAsk(this.dataset); $('#fth-slask').hide(); if (/^csm?$/.test(this.dataset.send)) return closeSpread(this.dataset.sym, this.dataset.send === 'csm'); legOrder(this.dataset.sym, Number(this.dataset.qty), this.dataset.send === '1'); });
+        $('#fth-pos').on('click', '.fth-legf', function () { if (this.dataset.send === 'ask') return slAsk(this.dataset); if (this.dataset.send === 'sell') return sellAsk(this.dataset); $('#fth-slask').hide(); if (/^csm?$/.test(this.dataset.send)) return closeSpread(this.dataset.sym, true); legOrder(this.dataset.sym, Number(this.dataset.qty), this.dataset.send === '1'); });
         return $('#fth-dock');
     }
     /* ---------- vertical resize of the three panels: drag the bottom-right corner; double-click it to reset ----------
@@ -1687,7 +1687,7 @@
                     `<td class="r" title="${esc(p.cost)}">${esc(cost2(p.cost))}</td><td class="r">${esc(p.bid)}</td><td class="r">${esc(p.ask)}</td><td class="r">${distCell(p, leg)}</td><td class="r"><b style="color:${plCol(p.pl)}">${esc(p.pl)}</b></td>` +
                     `<td class="c">${qn(p) > 0 ? `<input type="checkbox" class="fth-pick" data-sym="${esc(p.raw)}"${picked.has(p.raw) ? ' checked' : ''} title="Tick this bought leg, then CS / CSM on a sold leg closes the two together">` : ''}</td><td>` +
                     (leg ? btn('ask', 'SL', `Stop loss: shows a line with the quantity and stop price (${STOP_PRICE} to start) to change, then Send places a Buy Close STOP for this sold leg`) +
-                           btn('cs', 'CS', 'Close Spread: shows a line closing both legs of this spread (debit 0.05 to start) — change quantity / debit, then Send')
+                           btn('cs', 'CS', 'Close Spread: shows a line closing both legs of this spread, debit at the market price (sold leg ask − bought leg bid + ' + CSM_EXTRA.toFixed(2) + ') — change quantity / debit, then Send')
                          : qn(p) > 0 && /^\S+\s+\d\d\/\d\d\/\d{4}\s+[\d.]+\s+(Call|Put)/i.test(p.raw)
                          ? `<button class="fth-legf" data-send="sell" data-sym="${esc(p.raw)}" data-qty="${qn(p)}" data-bid="${esc(p.bid)}" title="Asks for quantity and limit price, then SENDS a Sell Close LIMIT order for this bought leg">Sell</button>` : '') + '</td>' + `<td class="r">${popCell(p, leg)}</td></tr>`;
             }));
