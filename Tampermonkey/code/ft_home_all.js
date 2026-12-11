@@ -22,7 +22,7 @@
 
     function main() {
     /* ================= SETTINGS ================= */
-    const BUILD = 54;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
+    const BUILD = 55;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
     const ROOT = 'SPXW';
     const DISTANCE = 50;        // short strike distance from SPX spot
     const WIDTH = 20;           // main spread width (long = short -/+ 20), changed with wide ▲▼
@@ -1687,8 +1687,7 @@
                     `<td class="r" title="${esc(p.cost)}">${esc(cost2(p.cost))}</td><td class="r">${esc(p.bid)}</td><td class="r">${esc(p.ask)}</td><td class="r">${distCell(p, leg)}</td><td class="r"><b style="color:${plCol(p.pl)}">${esc(p.pl)}</b></td>` +
                     `<td class="c">${qn(p) > 0 ? `<input type="checkbox" class="fth-pick" data-sym="${esc(p.raw)}"${picked.has(p.raw) ? ' checked' : ''} title="Tick this bought leg, then CS / CSM on a sold leg closes the two together">` : ''}</td><td>` +
                     (leg ? btn('ask', 'SL', `Stop loss: shows a line with the quantity and stop price (${STOP_PRICE} to start) to change, then Send places a Buy Close STOP for this sold leg`) +
-                           btn('cs', 'CS', 'Close Spread: fills an order closing both legs of this spread at a 0.05 debit, then lets you change quantity / debit and Send') +
-                           btn('csm', 'CSM', 'Close Spread at the market price: fills an order closing both legs, debit = sold leg ask - bought leg bid + 0.10, then lets you change quantity / debit and Send')
+                           btn('cs', 'CS', 'Close Spread: shows a line closing both legs of this spread (debit 0.05 to start) — change quantity / debit, then Send')
                          : qn(p) > 0 && /^\S+\s+\d\d\/\d\d\/\d{4}\s+[\d.]+\s+(Call|Put)/i.test(p.raw)
                          ? `<button class="fth-legf" data-send="sell" data-sym="${esc(p.raw)}" data-qty="${qn(p)}" data-bid="${esc(p.bid)}" title="Asks for quantity and limit price, then SENDS a Sell Close LIMIT order for this bought leg">Sell</button>` : '') + '</td>' + `<td class="r">${popCell(p, leg)}</td></tr>`;
             }));
