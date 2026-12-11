@@ -22,7 +22,7 @@
 
     function main() {
     /* ================= SETTINGS ================= */
-    const BUILD = 58;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
+    const BUILD = 59;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
     const ROOT = 'SPXW';
     const DISTANCE = 50;        // short strike distance from SPX spot
     const WIDTH = 20;           // main spread width (long = short -/+ 20), changed with wide ▲▼
@@ -160,7 +160,7 @@
     let width = WIDTH;              // current spread width, changed with the Width ▲▼ arrows
     const MAX_WIDTH = 50;
 
-    async function waitFor(fn, ms = 8000, label = '', poll = 150) {
+    async function waitFor(fn, ms = 8000, label = '', poll = fastRun ? 40 : 150) {
         const t = Date.now();
         while (Date.now() - t < ms) { try { const v = fn(); if (v) return v; } catch (e) {} await sleep(poll); }
         throw new Error('timeout waiting for ' + label);
@@ -362,9 +362,9 @@
             status('Back to a fresh order form…');
             log('order form not editable (preview/confirmation step) — reloading the order page');
             FW().headerChange('/cgi-bin/option_order');
-            await sleep(fastRun ? 250 : 800);
+            if (!fastRun) await sleep(800);
             await waitFor(() => F$('#opt_choice').is(':visible') && !F$('#sp_preview').is(':visible') && !F$('.previewonly1').is(':visible'), 10000, 'a fresh order form', fastRun ? 50 : 150);
-            await sleep(fastRun ? 150 : 500);
+            if (!fastRun) await sleep(500);
         }
         if (F$('#opt_choice').val() === 'SP' && !ready()) {      // Spread already picked but no form: pick another strategy, then Spread
             const other = F$('#opt_choice option').filter((i, o) => o.value && o.value !== 'SP').first().val();
@@ -909,7 +909,7 @@
         busy = true; setButtons(false);
         try {
             status('Checking positions and limit…');
-            await loadPositions(true);                               // fresh "done" count
+            if (!fastRun) await loadPositions(true);                 // fresh "done" count (FBS / RP keep it fresh themselves)
             const f = lastFill;
             // fill doesn't wait after Put/Call any more, so Firstrade may have reloaded a list and dropped a
             // date or strike: put back any that went missing (only when the wanted value is in the list)
@@ -925,7 +925,7 @@
             if (why) { status('✖ Preview blocked: ' + why, 'err'); log('preview blocked', why); return; }
             // Firstrade sometimes hasn't loaded a leg's bid/ask yet: reload it before previewing
             status('Checking Firstrade quotes on the form…');
-            const missing = await ensureFormQuotes(side);
+            const missing = fastRun ? [] : await ensureFormQuotes(side);   // FBS / RP: straight to Preview, it retries on a missing quote
             if (missing.length) {
                 status(`✖ Preview held: Firstrade still has no quote for ${missing.join(' and ')}. Click Preview again to retry, or click ⟳ on the form.`, 'err');
                 log('preview held, no quote for', missing); return;
@@ -1336,19 +1336,29 @@
         td.querySelectorAll('.can, .edi2').forEach(x => x.remove());
         return txt(td);
     }
+    let keptCancelFrame = null;                       // FBS / RP: the Order Status frame stays open between cancels
+    function dropCancelFrame() { if (keptCancelFrame) keptCancelFrame.remove(); keptCancelFrame = null; }
     async function cancelOrder(id, what, fast = false) {
         cancelling = id;
         let sent = false;
         $('#fth-orders .fth-order-c').each(function () { if (this.dataset.id === id) $(this).prop('disabled', true).text('…'); });
         orderMsg('info', `Cancelling ${what}…`);
-        const fr = document.createElement('iframe');                 // its own frame: works while an order is being placed
-        fr.name = FRAME + '-cancel';
-        fr.src = '/cgi-bin/main#/cgi-bin/orderstatus';
-        Object.assign(fr.style, { position: 'fixed', left: '-3000px', top: '0', width: '1200px', height: '900px', border: '0', background: '#fff' });
+        const reuse = fast && keptCancelFrame && keptCancelFrame.isConnected && keptCancelFrame.contentWindow.headerChange;
+        const fr = reuse ? keptCancelFrame : document.createElement('iframe');   // its own frame: works while an order is being placed
         try {
-            document.body.appendChild(fr);
-            cancelFrame = fr; openFormPanel();
             const d = () => fr.contentWindow.document;
+            if (reuse) {                                             // refresh Order Status inside the open frame
+                const old = d().getElementById('order_status'); if (old) old.dataset.fthOld = '1';
+                fr.contentWindow.headerChange('/cgi-bin/orderstatus');
+                await waitFor(() => { const t = d().getElementById('order_status'); return t && !t.dataset.fthOld; }, 15000, 'Order Status');
+            } else {
+                dropCancelFrame();
+                fr.name = FRAME + '-cancel';
+                fr.src = '/cgi-bin/main#/cgi-bin/orderstatus';
+                Object.assign(fr.style, { position: 'fixed', left: '-3000px', top: '0', width: '1200px', height: '900px', border: '0', background: '#fff' });
+                document.body.appendChild(fr);
+            }
+            cancelFrame = fr; if (!fast) openFormPanel();
             await waitFor(() => d().getElementById(id), 15000, 'that order on Order Status', fast ? 50 : 150);
             await sleep(fast ? 150 : 500);                           // let Firstrade attach its click handlers
             const row = d().getElementById(id);
@@ -1376,7 +1386,11 @@
         } catch (e) {
             orderMsg('err', `✖ ${sent ? 'Cancel not confirmed' : 'NOT cancelled'}: ${what} — ${e.message}${sent ? '\nCheck Order Status.' : ''}`);
             log('cancel error', e);
-        } finally { cancelling = null; fr.remove(); cancelFrame = null; placeFrames(); loadOrders(); }
+        } finally {
+            cancelling = null; cancelFrame = null;
+            if (fast && fastRun) { keptCancelFrame = fr; Object.assign(fr.style, { left: '-3000px', top: '0', clipPath: 'none' }); } else if (fr !== keptCancelFrame) fr.remove(); else dropCancelFrame();
+            placeFrames(); loadOrders();
+        }
     }
     /* M = market: cancel this order and place the same one at Market. E = edit: the same with a new quantity, type or
        price. Two clicks each, single-leg closing orders only.
@@ -2325,7 +2339,7 @@
                 const over2 = limitCheck(side, w, qty); if (over2) throw new Error('over Max Contracts: ' + over2);
             }
         } catch (e) { status(`✖ FBS ${tag} stopped: ${e.message}${tried.length ? `\nTried: ${tried.join(', ')}.` : ''}`, 'err'); log('best error', e); }
-        finally { best = null; fastRun = false; loadPositions(true); $btn.text('FBS').removeClass('armed'); }
+        finally { best = null; fastRun = false; dropCancelFrame(); loadPositions(true); $btn.text('FBS').removeClass('armed'); }
     }
     /* RP (recurring P): send the spread at the row's strike / Credit / Contracts as it is when you click; each time it
        FILLS, send the same again. If one stays pending FAST_FILL_WAIT_S, cancel it (must be confirmed cancelled) and
@@ -2369,7 +2383,7 @@
                 redo++;
             }
         } catch (e) { status(`✖ RP ${tag} stopped: ${e.message}. Filled: ${n}.`, 'err'); log('rp error', e); }
-        finally { rp = null; fastRun = false; loadPositions(true); $btn.text('RP').removeClass('armed'); }
+        finally { rp = null; fastRun = false; dropCancelFrame(); loadPositions(true); $btn.text('RP').removeClass('armed'); }
     }
     async function placeNow(side, w, ov = null, override = false, fast = false) {
         const ret = { sent: false, out: null };
