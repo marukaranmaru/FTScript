@@ -22,7 +22,7 @@
 
     function main() {
     /* ================= SETTINGS ================= */
-    const BUILD = 42;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
+    const BUILD = 49;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
     const ROOT = 'SPXW';
     const DISTANCE = 50;        // short strike distance from SPX spot
     const WIDTH = 20;           // main spread width (long = short -/+ 20), changed with wide ▲▼
@@ -419,7 +419,7 @@
         poClose = close; lastFill = null;
         $('#fth-mode').prop('checked', !close); $('#fth-modelbl').text(close ? 'Close' : 'Open').css('color', close ? '#b71c1c' : '#1b5e20');
         $('#fth-crlbl').text(close ? 'Debit' : 'Credit');
-        $('.fth-auto, .fth-loop').prop('disabled', close).css('opacity', close ? .4 : 1);
+        $('.fth-auto, .fth-loop, .fth-best, .fth-rp').prop('disabled', close).css('opacity', close ? .4 : 1);   // these only open spreads
         status(close ? 'CLOSE: both P buttons close the spread (Buy Close the sold leg, Sell Close the bought leg) for a DEBIT.' : 'OPEN: both P buttons open a new spread for a credit.', close ? 'warn' : 'info');
     }
     // ov (white P line): { k: {short, long}, qty, credit } used instead of the panel's strikes / contracts / price
@@ -807,7 +807,8 @@
         if (!doc.querySelector('#order_status')) return null;
         return [...doc.querySelectorAll('#order_status tbody tr[id]')].map(tr => {
             const td = tr.querySelectorAll('td');
-            return { id: tr.id, syms: cellLines(td[3]).join(' | ').toUpperCase(), status: td[8] ? txt(td[8]) : '' };
+            const cell = td[8] && td[8].cloneNode(true); if (cell) cell.querySelectorAll('.can, .edi2').forEach(x => x.remove());   // the Cancel link's text is not the status
+            return { id: tr.id, syms: cellLines(td[3]).join(' | ').toUpperCase(), status: cell ? txt(cell) : '' };
         });
     }
     async function waitOutcome(before, k, side) {     // find the new order and wait for it to fill
@@ -1142,14 +1143,23 @@
             #fth-dock #fth-panel #fth-pask .lbl{display:inline-block;margin:0 6px 0 3px;font:700 13px sans-serif;color:#222}
             #fth-dock #fth-panel #fth-pask .away{display:inline-block;min-width:74px;margin-right:8px;font:700 12px sans-serif}
             #fth-dock #fth-slask .lv{display:inline-block;min-width:58px;margin-right:8px;color:#0d47a1;font-weight:700}
-            #fth-dock #fth-slask .lv.nat{min-width:96px}
-            #fth-dock #fth-panel #fth-pask .nat{display:inline-block;min-width:92px;margin-right:10px;color:#0d47a1;font:700 12px sans-serif}
+            #fth-dock #fth-slask .lv.nat{min-width:34px}
+            #fth-dock #fth-slask .lt{font:700 13px sans-serif;color:#222;margin-left:4px}
+            #fth-dock #fth-panel #fth-pask .nat{display:inline-block;min-width:34px;margin-right:8px;color:#0d47a1;font:700 13px sans-serif}
+            #fth-dock #fth-panel #fth-pask .lt{font:700 13px sans-serif;color:#222}
+            #fth-dock #fth-panel .fth-best:disabled,#fth-dock #fth-panel .fth-rp:disabled{cursor:not-allowed}
+            #fth-dock #fth-panel .fth-rp{margin-left:4px;padding:3px 7px;border-radius:4px;border:1px solid #6a1b9a;background:#fff;color:#6a1b9a;font:700 12px sans-serif;cursor:pointer}
+            #fth-dock #fth-panel .fth-rp.armed{background:#6a1b9a;color:#fff}
+            #fth-dock #fth-panel .fth-best{margin-left:4px;padding:3px 7px;border-radius:4px;border:1px solid #455a64;background:#fff;color:#37474f;font:700 12px sans-serif;cursor:pointer}
+            #fth-dock #fth-panel .fth-best.armed{background:#b71c1c;border-color:#b71c1c;color:#fff}
             #fth-dock #fth-panel .fth-place.armed{background:#e65100!important}
             #fth-dock #fth-panel #fth-pask .s.armed{background:#e65100}
             #fth-dock #fth-panel .fth-pask{margin-left:4px;padding:3px 6px;border-radius:4px;background:#fff;font:700 12px sans-serif;cursor:pointer}
             #fth-dock #fth-panel .fth-reset{display:none}   /* reset: not needed any more */
             #fth-dock #fth-panel .fth-mode{margin-left:10px;font:700 12px sans-serif;cursor:pointer;user-select:none}
             #fth-dock #fth-panel #fth-wsel{-webkit-appearance:none;appearance:none;margin-left:4px;height:22px;padding:0 22px 0 10px;border:1px solid #90caf9;border-radius:12px;background:#e3f2fd url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20width%3D%2710%27%20height%3D%276%27%3E%3Cpath%20d%3D%27M0%200l5%206%205-6z%27%20fill%3D%27%231565c0%27/%3E%3C/svg%3E") no-repeat right 8px center/9px 6px;color:#0d47a1;font:700 13px sans-serif;cursor:pointer;outline:none;vertical-align:middle;transition:box-shadow .15s}
+            #fth-dock #fth-panel .fth-combo,#fth-dock #fth-panel #fth-wsel{box-sizing:border-box;width:60px;height:24px}   /* Contracts and Width: same size */
+            #fth-dock #fth-panel .fth-combo input{width:30px}
             #fth-dock #fth-panel #fth-wsel:hover,#fth-dock #fth-panel #fth-wsel:focus{box-shadow:0 0 0 2px rgba(21,101,192,.15)}
             #fth-dock #fth-panel #fth-wsel option{color:#222;background:#fff}
             #fth-dock #fth-panel .fth-mode{font:13px sans-serif;color:#222}
@@ -1752,10 +1762,10 @@
     // CS line under Positions: quantity + debit (editable) and Send
     function csAsk(c, warn) {
         $('#fth-legmsg').hide();
-        $('#fth-slask').data({ mode: 'cs', c, warn, max: c.qty }).html(`<b>Close spread</b> ${esc(c.root)}: &nbsp;sell leg <b>${c.short}${c.sd}</b> <span class="lv sa" title="ask: what buying it back costs now">ask …</span> ` +
-            `buy leg <b>${c.long}${c.sd}</b> <span class="lv lb" title="bid: what selling it brings now">bid …</span> ` +
-            `qty <input class="q" type="number" min="1" max="${c.qty}" step="1" value="${c.qty}"> <span class="lv nat" title="Now: sell leg ask − buy leg bid">now …</span> ` +
-            `debit $ <input class="p" type="number" min="0.05" step="0.05" value="${c.price}"> <button type="button" class="s send">Send</button> <button type="button" class="x">✕</button>` +
+        $('#fth-slask').data({ mode: 'cs', c, warn, max: c.qty }).html(`<b>Close spread</b> ${esc(c.root)}: &nbsp;<b class="lt">S</b> <b>${c.short}${c.sd}</b> <b class="lt">B</b> <b>${c.long}${c.sd}</b> ` +
+            `<b class="lt">Q</b> <input class="q" type="number" min="1" max="${c.qty}" step="1" value="${c.qty}"> ` +
+            `<b class="lt" style="color:#0d47a1">D</b> <span class="lv nat" title="Now: sell leg ask − buy leg bid (what closing costs)">…</span> ` +
+            `<b class="lt">D</b> <input class="p" type="number" min="0.05" step="0.05" value="${c.price}" title="Debit to send"> <button type="button" class="s send">Send</button> <button type="button" class="x">✕</button>` +
             (warn ? `<div style="color:#e65100">${esc(warn.trim())}</div>` : '')).show().find('.p').trigger('focus').trigger('select');
         setTimeout(csQuotes, 0);
     }
@@ -1768,8 +1778,7 @@
         try {
             const [qs, ql] = await Promise.all([optQuote(c.sd, c.short), optQuote(c.sd, c.long)]);
             const v = qs.ask - ql.bid;
-            $a.find('.sa').text(`ask ${fmt(qs.ask)}`); $a.find('.lb').text(`bid ${fmt(ql.bid)}`);
-            $a.find('.nat').text(isNaN(v) ? 'now n/a' : `now ${v >= 0 ? 'debit' : 'credit'} ${Math.abs(v).toFixed(2)}`);
+            $a.find('.nat').text(isNaN(v) ? 'n/a' : v.toFixed(2));
         } catch (e) {} finally { csqBusy = false; }
     }
     setInterval(csQuotes, 1000);
@@ -2044,7 +2053,7 @@
         const c = { ok: '#1b5e20', err: '#b71c1c', warn: '#e65100' }[kind] || '#333';
         $('#fth-status').text(msg).css({ color: c, 'white-space': 'pre-line' });
     }
-    function setButtons(on) { $('#fth-put, #fth-call, #fth-put2, #fth-call2, #fth-stop, .fth-auto, .fth-fill, .fth-place').prop('disabled', !on).css('opacity', on ? 1 : 0.5); if (poClose) $('.fth-auto, .fth-loop').prop('disabled', true).css('opacity', .4); }
+    function setButtons(on) { $('#fth-put, #fth-call, #fth-put2, #fth-call2, #fth-stop, .fth-auto, .fth-fill, .fth-place').prop('disabled', !on).css('opacity', on ? 1 : 0.5); if (poClose) $('.fth-auto, .fth-loop, .fth-best, .fth-rp').prop('disabled', true).css('opacity', .4); }
     function showSpot(s) {
         const first = !(curSpot > 1000);
         curSpot = s.spot;
@@ -2172,8 +2181,121 @@
         status(`⚠ Over Max Contracts: ${over}\nClick Sure? within 6 s to place it anyway.`, 'warn');
         return false;
     }
+    // returns { sent, out } (out = waitOutcome result) so Best can follow up
+    /* Best: find the best (farthest) strike that fills at the Credit box price.
+       1) scan: farthest sell strike where live sell bid − buy ask >= credit (= K0)
+       2) start BEST_EXTRA strikes farther out, send the spread (Contracts box, Credit box)
+       3) filled → done. Pending after LOOP_FILL_WAIT_S → cancel it (must be confirmed cancelled), one strike closer, again
+       Stops after trying K0, on any error, on a part fill, or when you click Best again. Opening only. */
+    const BEST_EXTRA = 10;
+    let best = null;                                   // { side, stop }
+    async function scanK0(side, w, credit) {
+        const spot = curSpot; if (!(spot > 1000)) throw new Error('no SPX price yet');
+        const near = side === 'P' ? Math.floor(spot / STEP) * STEP : Math.ceil(spot / STEP) * STEP;
+        const ks = []; for (let i = 1; i <= AUTO_RANGE / STEP; i++) ks.push(side === 'P' ? near - i * STEP : near + i * STEP);
+        const need = new Set(); ks.forEach(k => { need.add(k); need.add(side === 'P' ? k - w : k + w); });
+        const q = {}; await Promise.all([...need].map(async k => { q[k] = await optQuote(side, k); }));
+        let k0 = null;
+        for (const k of ks) { const l = side === 'P' ? k - w : k + w, c = q[k] && q[l] ? q[k].bid - q[l].ask : NaN; if (c >= credit - 1e-9) k0 = k; }
+        return k0;
+    }
+    // FBS click: scan only (nothing sent) and show the plan on the confirmation line; Send starts bestRun
+    async function bestPlan(side) {
+        const tag = side === 'P' ? 'PUT' : 'CALL', w = WIDTH2;
+        const credit = parseFloat($('#fth-credit').val()), qty = parseInt($('#fth-qty').val(), 10);
+        if (poClose) return status('✖ FBS only opens spreads — tick Open first.', 'err');
+        if (!(credit > 0 && credit < w) || !(qty >= 1)) return status('✖ Enter the credit and contracts first.', 'err');
+        status(`FBS ${tag}: scanning for the farthest strike paying ${credit.toFixed(2)}… (nothing is sent)`, 'warn');
+        try {
+            const k0 = await scanK0(side, w, credit);
+            if (k0 === null) return status(`✖ FBS ${tag}: no strike pays ${credit.toFixed(2)} right now.`, 'err');
+            const start = k0 - (side === 'P' ? 1 : -1) * BEST_EXTRA * STEP, lg = k => side === 'P' ? k - w : k + w;
+            const away = Math.abs(curSpot - start).toFixed(1);
+            $('#fth-pask').data({ side, mode: 'fbs', plan: { k0, start, w, qty, credit: credit.toFixed(2) } }).html(
+                `<b style="color:#37474f">FBS</b> <b style="color:${side === 'P' ? '#c62828' : '#2e7d32'}">${tag}</b> OPEN: &nbsp;first try sell <b class="lbl">${start}${side}</b> buy <b class="lbl">${lg(start)}${side}</b>` +
+                `<span class="away">${away} away</span> then one strike closer each time, up to sell <b class="lbl">${k0}${side}</b> (pays ${credit.toFixed(2)} now) · ` +
+                `qty <b class="lbl">${qty}</b> <b>CREDIT</b> <b class="lbl">${credit.toFixed(2)}</b> ` +
+                '<button type="button" class="s send">Send</button> <button type="button" class="x">✕</button>').show();
+            status(`FBS ${tag}: plan ready — click Send to start (real orders), ✕ to drop it.`, 'info');
+        } catch (e) { status(`✖ FBS ${tag}: ${e.message}`, 'err'); }
+    }
+    async function bestRun(side, $btn, plan) {
+        const tag = side === 'P' ? 'PUT' : 'CALL', w = plan.w;
+        const credit = parseFloat(plan.credit), qty = plan.qty;
+        best = { side, stop: false };
+        $btn.text('Stop').addClass('armed');
+        const tried = [];
+        try {
+            if (poClose) throw new Error('FBS only opens spreads — tick Open first');
+            if (!(credit > 0 && credit < w)) throw new Error('enter a credit first');
+            if (!(qty >= 1)) throw new Error('enter the contracts first');
+            const over = limitCheck(side, w, qty); if (over) throw new Error('over Max Contracts: ' + over);
+            const k0 = plan.k0, dir = side === 'P' ? 1 : -1;  // one strike closer to the money
+            let k = plan.start;
+            formMsg('info', `FBS ${tag}: ${k0}${side} pays ${credit.toFixed(2)} now. Starting ${BEST_EXTRA} strikes farther, at ${k}${side}.`);
+            while (true) {
+                if (best.stop) { status(`■ FBS ${tag} stopped by you. Tried: ${tried.join(', ') || 'none'}.`, 'warn'); return; }
+                if (itm(side, k, curSpot)) throw new Error(`${k}${side} would be in the money`);
+                const kk = { short: k, long: side === 'P' ? k - w : k + w };
+                status(`FBS ${tag}: trying ${kk.short}/${kk.long}${side} x${qty} @ ${credit.toFixed(2)} cr… (tried: ${tried.join(', ') || 'none'})`, 'warn');
+                const r = await placeNow(side, w, { k: kk, qty, credit: credit.toFixed(2) });
+                tried.push(k + side);
+                if (!r.sent) throw new Error('order not sent — see the message above');
+                const out = r.out || {};
+                if (out.state === 'filled') { status(`✔ BEST STRIKE: ${kk.short}/${kk.long}${side} x${qty} FILLED @ ${credit.toFixed(2)} cr. (Tried: ${tried.join(', ')}.)`, 'ok'); return; }
+                if (out.state !== 'pending' || !out.o) throw new Error(`order ${out.o ? out.o.status : 'not found on Order Status'} — check Order Status`);
+                status(`FBS ${tag}: ${kk.short}${side} still pending — cancelling…`, 'warn');
+                const what = `${kk.short}/${kk.long}${side} x${qty} spread`;
+                const c = await cancelOrder(out.o.id, what);
+                if (!c || /partial|bought|sold|filled/i.test(c)) {
+                    const st = await orderState(out.o.id).catch(() => null);
+                    if (st && /bought|sold|filled/i.test(st) && !/partial|cancel/i.test(st)) { status(`✔ BEST STRIKE: ${what} FILLED while cancelling (${st}). (Tried: ${tried.join(', ')}.)`, 'ok'); return; }
+                    throw new Error(`the ${kk.short}${side} order is ${st || 'not confirmed cancelled'} — stopped so no second order goes out. Check Order Status`);
+                }
+                if (k === k0) { status(`■ FBS ${tag}: no fill down to ${k0}${side}, where the credit was ${credit.toFixed(2)} — stopped. Tried: ${tried.join(', ')}.`, 'warn'); return; }
+                k += dir * STEP;
+                await loadPositions(true);
+                const over2 = limitCheck(side, w, qty); if (over2) throw new Error('over Max Contracts: ' + over2);
+            }
+        } catch (e) { status(`✖ FBS ${tag} stopped: ${e.message}${tried.length ? `\nTried: ${tried.join(', ')}.` : ''}`, 'err'); log('best error', e); }
+        finally { best = null; $btn.text('FBS').removeClass('armed'); }
+    }
+    /* RP (recurring P): send the spread at the row's strike / Credit / Contracts as it is when you click; each time it
+       FILLS, send the same again. Stops when one stays pending (left working), when the next would go over Max
+       Contracts, on any error, or when you click RP again. Opening only. */
+    let rp = null;                                     // { side, stop }
+    async function rpRun(side, $btn, ov) {                // ov = the values you sent from the confirmation line
+        const tag = side === 'P' ? 'PUT' : 'CALL', w = Math.abs(ov.k.short - ov.k.long);
+        const credit = parseFloat(ov.credit), qty = ov.qty;
+        rp = { side, stop: false };
+        $btn.text('Stop').addClass('armed');
+        let n = 0, k;
+        try {
+            if (poClose) throw new Error('RP only opens spreads — tick Open first');
+            if (!(curSpot > 1000)) throw new Error('no SPX price yet');
+            if (!(credit > 0 && credit < w) || !(qty >= 1)) throw new Error('enter the credit and contracts first');
+            k = ov.k;                                         // fixed for the whole run
+            const name = `${k.short}/${k.long}${side} x${qty} @ ${credit.toFixed(2)} cr`;
+            while (true) {
+                if (rp.stop) { status(`■ RP ${tag} stopped by you after ${n} fill(s) of ${name}.`, n ? 'ok' : 'warn'); return; }
+                await loadPositions(true);
+                const over = limitCheck(side, w, qty);
+                if (over) { status(`■ RP ${tag} done: ${n} filled. The next ${name} would go over Max Contracts — ${over}`, n ? 'ok' : 'err'); return; }
+                if (itm(side, k.short, curSpot)) throw new Error(`${k.short}${side} is now in the money`);
+                status(`RP ${tag} #${n + 1}: sending ${name}… (filled so far: ${n})`, 'warn');
+                const r = await placeNow(side, w, { k, qty, credit: credit.toFixed(2) });
+                if (!r.sent) throw new Error('order not sent — see the message above');
+                const out = r.out || {};
+                if (out.state === 'filled') { n++; formMsg('ok', `RP ${tag}: #${n} filled (${name}).`); continue; }
+                if (out.state === 'pending') { status(`■ RP ${tag}: order #${n + 1} (${name}) is PENDING — stopped, the order is left working. Filled before it: ${n}.`, 'warn'); return; }
+                throw new Error(`order #${n + 1} ${out.o ? out.o.status : 'not found on Order Status'} — check Order Status`);
+            }
+        } catch (e) { status(`✖ RP ${tag} stopped: ${e.message}. Filled: ${n}.`, 'err'); log('rp error', e); }
+        finally { rp = null; $btn.text('RP').removeClass('armed'); }
+    }
     async function placeNow(side, w, ov = null, override = false) {
-        if (busy || autoBusy) return;                               // one order at a time (no double orders)
+        const ret = { sent: false, out: null };
+        if (busy || autoBusy) return ret;                           // one order at a time (no double orders)
         limitOverride = override;
         autoBusy = true; $('.fth-place, .fth-auto').prop('disabled', true).css('opacity', .5);
         const tag = side === 'P' ? 'PUT' : 'CALL';
@@ -2194,12 +2316,14 @@
                 if (spDone() || F$('.submittedonly1').is(':visible') || F$('#optionorder_submitted_content').is(':visible')) return { ok: 1 }; },
                 15000, 'order confirmation (check Order Status!)');
             if (r.e) throw new Error('Firstrade rejected order: ' + r.e);
+            ret.sent = true;
             const what = legsTxt(f.close, side, f.k, f.qty, f.credit);
             status(`✔ ORDER PLACED: ${what}.\nChecking Order Status: executed or open…`, 'ok');
             log('place now: sent', f);
             // placed → executed (filled) or still open, from Order Status (up to ~25 s)
             const before = new Set(((await beforeP) || []).map(o => o.id));
             const out = await waitOutcome(before, f.k, side);
+            ret.out = out;
             const st = out.o ? out.o.status : '';
             if (out.state === 'filled') status(`✔ ORDER PLACED and EXECUTED (${st}): ${what}.`, 'ok');
             else if (out.state === 'pending') status(`⏳ ORDER PLACED, still OPEN (${st || 'pending'}): ${what}.\nNot filled yet — check Order Status.`, 'warn');
@@ -2209,6 +2333,7 @@
             loadPositions(true);
         } catch (e) { status('✖ NOT placed: ' + e.message, 'err'); log('place now error', e); }
         finally { limitOverride = false; autoBusy = false; $('.fth-place, .fth-auto').prop('disabled', false).css('opacity', 1); if (poClose) $('.fth-auto').prop('disabled', true).css('opacity', .4); }
+        return ret;
     }
 
     function recompute() {
@@ -2267,7 +2392,7 @@
             <div id="fth-pq" class="fth-q fth-main"></div>
             <div class="fth-rowsep fth-main"></div>
             <div class="fth-row"><b class="fth-w w2" style="color:#c62828">${WIDTH2}w</b> <span id="fth-pk2">sell <select id="fth-psel2" class="fth-sel"></select> / buy <b id="fth-pl2" style="color:#c62828"></b> <span id="fth-pa2" style="color:#777;font-size:11px"></span></span>
-                 <button class="fth-fill" data-side="P" data-w="2" title="F: fill the Firstrade form only (no Preview)" style="margin-left:auto;padding:4px 7px;border-radius:4px;border:1px solid #c62828;background:#fff;color:#c62828;font:700 12px sans-serif;cursor:pointer">F</button><button id="fth-put2" class="fth-ok" title="OK: fill the form and open Preview" style="background:#c62828">OK</button><button class="fth-place" data-side="P" data-w="2" title="P: fill, Preview and SEND this order in one click" style="margin-left:4px;padding:4px 7px;border-radius:4px;border:0;background:#7f0000;color:#fff;font:700 12px sans-serif;cursor:pointer">P</button><button class="fth-pask" data-side="P" title="P: shows the price, contracts and both strikes to check / change, then Send places the order" style="border:1px solid #c62828;color:#c62828">P</button><button class="fth-loop" data-side="P" data-w="2" title="Loop: Preview → you Send → if filled, next order; if pending, stop">↻</button><button class="fth-auto" data-side="P" title="Auto place: find the strike where the put spread credit is 0, go ${AUTO_PLACE_AWAY} strikes farther out, fill, Preview and SEND the order (one click)" style="margin-left:4px;padding:4px 6px;border-radius:4px;border:1px solid #c62828;background:#fff;color:#c62828;font:700 11px sans-serif;cursor:pointer">Auto</button></div>
+                 <button class="fth-fill" data-side="P" data-w="2" title="F: fill the Firstrade form only (no Preview)" style="margin-left:auto;padding:4px 7px;border-radius:4px;border:1px solid #c62828;background:#fff;color:#c62828;font:700 12px sans-serif;cursor:pointer">F</button><button id="fth-put2" class="fth-ok" title="OK: fill the form and open Preview" style="background:#c62828">OK</button><button class="fth-place" data-side="P" data-w="2" title="P: fill, Preview and SEND this order in one click" style="margin-left:4px;padding:4px 7px;border-radius:4px;border:0;background:#7f0000;color:#fff;font:700 12px sans-serif;cursor:pointer">P</button><button class="fth-pask" data-side="P" title="P: shows the price, contracts and both strikes to check / change, then Send places the order" style="border:1px solid #c62828;color:#c62828">P</button><button class="fth-best" data-side="P" title="Best: find the farthest strike paying the Credit, start ${BEST_EXTRA} strikes farther and SEND; if pending, cancel and move one strike closer until one FILLS. Click again to stop.">FBS</button><button class="fth-rp" data-side="P" title="RP (recurring P): SENDS this spread at the strike / Credit / Contracts shown, and again each time it FILLS. Stops when one stays pending, at Max Contracts, or when you click it again.">RP</button><button class="fth-loop" data-side="P" data-w="2" title="Loop: Preview → you Send → if filled, next order; if pending, stop">↻</button><button class="fth-auto" data-side="P" title="Auto place: find the strike where the put spread credit is 0, go ${AUTO_PLACE_AWAY} strikes farther out, fill, Preview and SEND the order (one click)" style="margin-left:4px;padding:4px 6px;border-radius:4px;border:1px solid #c62828;background:#fff;color:#c62828;font:700 11px sans-serif;cursor:pointer">Auto</button></div>
             <div id="fth-pq2" class="fth-q"></div>
           </div>
         </div>
@@ -2282,7 +2407,7 @@
             <div id="fth-cq" class="fth-q fth-main"></div>
             <div class="fth-rowsep fth-main"></div>
             <div class="fth-row"><b class="fth-w w2" style="color:#2e7d32">${WIDTH2}w</b> <span id="fth-ck2">sell <select id="fth-csel2" class="fth-sel"></select> / buy <b id="fth-cl2" style="color:#2e7d32"></b> <span id="fth-ca2" style="color:#777;font-size:11px"></span></span>
-                 <button class="fth-fill" data-side="C" data-w="2" title="F: fill the Firstrade form only (no Preview)" style="margin-left:auto;padding:4px 7px;border-radius:4px;border:1px solid #2e7d32;background:#fff;color:#2e7d32;font:700 12px sans-serif;cursor:pointer">F</button><button id="fth-call2" class="fth-ok" title="OK: fill the form and open Preview" style="background:#2e7d32">OK</button><button class="fth-place" data-side="C" data-w="2" title="P: fill, Preview and SEND this order in one click" style="margin-left:4px;padding:4px 7px;border-radius:4px;border:0;background:#1b5e20;color:#fff;font:700 12px sans-serif;cursor:pointer">P</button><button class="fth-pask" data-side="C" title="P: shows the price, contracts and both strikes to check / change, then Send places the order" style="border:1px solid #2e7d32;color:#2e7d32">P</button><button class="fth-loop" data-side="C" data-w="2" title="Loop: Preview → you Send → if filled, next order; if pending, stop">↻</button><button class="fth-auto" data-side="C" title="Auto place: find the strike where the call spread credit is 0, go ${AUTO_PLACE_AWAY} strikes farther out, fill, Preview and SEND the order (one click)" style="margin-left:4px;padding:4px 6px;border-radius:4px;border:1px solid #2e7d32;background:#fff;color:#2e7d32;font:700 11px sans-serif;cursor:pointer">Auto</button></div>
+                 <button class="fth-fill" data-side="C" data-w="2" title="F: fill the Firstrade form only (no Preview)" style="margin-left:auto;padding:4px 7px;border-radius:4px;border:1px solid #2e7d32;background:#fff;color:#2e7d32;font:700 12px sans-serif;cursor:pointer">F</button><button id="fth-call2" class="fth-ok" title="OK: fill the form and open Preview" style="background:#2e7d32">OK</button><button class="fth-place" data-side="C" data-w="2" title="P: fill, Preview and SEND this order in one click" style="margin-left:4px;padding:4px 7px;border-radius:4px;border:0;background:#1b5e20;color:#fff;font:700 12px sans-serif;cursor:pointer">P</button><button class="fth-pask" data-side="C" title="P: shows the price, contracts and both strikes to check / change, then Send places the order" style="border:1px solid #2e7d32;color:#2e7d32">P</button><button class="fth-best" data-side="C" title="Best: find the farthest strike paying the Credit, start ${BEST_EXTRA} strikes farther and SEND; if pending, cancel and move one strike closer until one FILLS. Click again to stop.">FBS</button><button class="fth-rp" data-side="C" title="RP (recurring P): SENDS this spread at the strike / Credit / Contracts shown, and again each time it FILLS. Stops when one stays pending, at Max Contracts, or when you click it again.">RP</button><button class="fth-loop" data-side="C" data-w="2" title="Loop: Preview → you Send → if filled, next order; if pending, stop">↻</button><button class="fth-auto" data-side="C" title="Auto place: find the strike where the call spread credit is 0, go ${AUTO_PLACE_AWAY} strikes farther out, fill, Preview and SEND the order (one click)" style="margin-left:4px;padding:4px 6px;border-radius:4px;border:1px solid #2e7d32;background:#fff;color:#2e7d32;font:700 11px sans-serif;cursor:pointer">Auto</button></div>
             <div id="fth-cq2" class="fth-q"></div>
           </div>
         </div>
@@ -2310,20 +2435,28 @@
         $('#fth-panel').on('click', '.fth-loop', function () { loopClick(this); });
         $('#fth-panel').on('click', '.fth-auto', function () { autoPlace($(this).data('side')); });
         // white P: a line with the price (credit / debit), contracts and both strikes, editable; Send places it
-        $('#fth-panel').on('click', '.fth-pask', function () {
-            const side = String($(this).data('side')), spot = curSpot;
+        $('#fth-panel').on('click', '.fth-pask, .fth-rp', function () {
+            const side = String($(this).data('side')), spot = curSpot, mode = $(this).hasClass('fth-rp') ? 'rp' : 'p';
+            if (mode === 'rp' && rp) { if (rp.side === side) { rp.stop = true; $(this).text('stopping…'); } return; }   // running → stop
+            if (mode === 'rp' && poClose) return;
             if (!(spot > 1000)) return status('✖ no SPX price yet', 'err');
             const k = calc(side, spot, WIDTH2), num = 'type="number" step="5"';
-            $('#fth-pask').data({ side }).html(`<b style="color:${side === 'P' ? '#c62828' : '#2e7d32'}">${side === 'P' ? 'PUT' : 'CALL'}</b> ${poClose ? '<b style="color:#b71c1c">CLOSE</b>' : 'OPEN'}: &nbsp;` +
-                `sell <b class="ks lbl" data-v="${k.short}">${k.short}${side}</b><span class="away" title="Sell strike's distance from SPX spot"></span> buy <b class="kl lbl" data-v="${k.long}">${k.long}${side}</b> ` +
-                `qty <input class="q" type="number" min="1" step="1" value="${esc($('#fth-qty').val())}"> ` +
-                `<span class="nat" title="${poClose ? 'Now: sell leg ask − buy leg bid (what closing costs)' : 'Now: sell leg bid − buy leg ask (what opening pays)'}">now …</span>` +
-                `${poClose ? 'debit' : 'credit'} $ <input class="p" type="number" min="0.05" step="0.05" value="${esc($('#fth-credit').val())}"> ` +
+            $('#fth-pask').data({ side, mode }).html(`${mode === 'rp' ? '<b style="color:#6a1b9a">RP (repeats while it fills)</b> ' : ''}<b style="color:${side === 'P' ? '#c62828' : '#2e7d32'}">${side === 'P' ? 'PUT' : 'CALL'}</b> ${poClose ? '<b style="color:#b71c1c">CLOSE</b>' : 'OPEN'}: &nbsp;` +
+                `<b class="lt">S</b> <b class="ks lbl" data-v="${k.short}">${k.short}${side}</b> <b class="lt">B</b> <b class="kl lbl" data-v="${k.long}">${k.long}${side}</b> ` +
+                `<b class="lt">Q</b> <input class="q" type="number" min="1" step="1" value="${esc($('#fth-qty').val())}"> ` +
+                `<b class="lt" style="color:#0d47a1">${poClose ? 'D' : 'C'}</b> <span class="nat" title="${poClose ? 'Now: sell leg ask − buy leg bid (what closing costs)' : 'Now: sell leg bid − buy leg ask (what opening pays)'}">…</span> ` +
+                `<b class="lt">${poClose ? 'D' : 'C'}</b> <input class="p" type="number" min="0.05" step="0.05" value="${esc($('#fth-credit').val())}" title="${poClose ? 'Debit' : 'Credit'} to send"> ` +
+                `<span class="away" title="Sell strike's distance from SPX spot"></span> ` +
                 '<button type="button" class="s send">Send</button> <button type="button" class="x">✕</button>').show().find('.p').trigger('focus').trigger('select');
             paskNat();
         });
         const paskSend = () => {
             const $a = $('#fth-pask'), side = $a.data('side');
+            if ($a.data('mode') === 'fbs') {              // FBS: start the automatic run with the plan shown
+                if (rp || best || busy || autoBusy || loop) return status('✖ Another order is in progress — try again when it finishes.', 'err');
+                $a.hide();
+                return bestRun(side, $(`#fth-panel .fth-best[data-side="${side}"]`), $a.data('plan'));
+            }
             const px = Number($a.find('.p').val()), qty = Number($a.find('.q').val()), ks = Number($a.find('.ks').data('v')), kl = Number($a.find('.kl').data('v'));
             const w = Math.abs(ks - kl);
             if (!(px > 0 && Math.abs(px * 100 - Math.round(px * 100)) < 1e-6)) return status('✖ Enter a price like 0.50.', 'err');
@@ -2332,6 +2465,11 @@
             if (side === 'P' ? !(kl < ks) : !(kl > ks)) return status(`✖ For a ${side === 'P' ? 'put' : 'call'} spread the buy strike must be ${side === 'P' ? 'below' : 'above'} the sell strike.`, 'err');
             if (!(px < w)) return status(`✖ The price must be below the spread width (${w}).`, 'err');
             if (busy || autoBusy || loop) return status('✖ Another order is in progress — try again when it finishes.', 'err');
+            if ($a.data('mode') === 'rp') {             // RP: start the recurring run with these values
+                if (rp || best) return status('✖ RP / FBS is already running.', 'err');
+                $a.hide();
+                return rpRun(side, $(`#fth-panel .fth-rp[data-side="${side}"]`), { k: { short: ks, long: kl }, qty, credit: px.toFixed(2) });
+            }
             const ok = overAsk(side, w, qty, `white|${side}|${ks}|${kl}|${qty}`, $a.find('.s'), 'Send');
             if (!ok) return;
             $a.hide();
@@ -2344,16 +2482,16 @@
             const side = String($a.data('side')), ks = Number($a.find('.ks').data('v')), kl = Number($a.find('.kl').data('v'));
             if (ks > 0 && curSpot > 1000) {              // how far the sell strike is from SPX
                 const away = side === 'P' ? curSpot - ks : ks - curSpot;
-                $a.find('.away').text(away > 0 ? `${away.toFixed(1)} away` : `ITM ${(-away).toFixed(1)}`).css('color', away > 0 ? '#37474f' : '#b71c1c');
+                $a.find('.away').text(away > 0 ? `– ${away.toFixed(1)} away` : `– ITM ${(-away).toFixed(1)}`).css('color', away > 0 ? '#37474f' : '#b71c1c');
             }
             if (!(ks > 0 && kl > 0)) return;
             natBusy = true;
             try {
                 const [qs, ql] = await Promise.all([optQuote(side, ks), optQuote(side, kl)]);
                 const v = poClose ? qs.ask - ql.bid : qs.bid - ql.ask;          // close: debit to pay; open: credit received
-                const t = isNaN(v) ? 'now n/a' : poClose ? `now ${v >= 0 ? 'debit' : 'credit'} ${Math.abs(v).toFixed(2)}` : `now ${v >= 0 ? 'credit' : 'debit'} ${Math.abs(v).toFixed(2)}`;
+                const t = isNaN(v) ? 'n/a' : v.toFixed(2);        // negative = the other way (credit when closing / debit when opening)
                 $a.find('.nat').text(t).attr('data-v', isNaN(v) ? '' : v.toFixed(2));
-            } catch (e) { $a.find('.nat').text('now n/a'); }
+            } catch (e) { $a.find('.nat').text('n/a'); }
             finally { natBusy = false; }
         }
         setInterval(paskNat, 1000);
@@ -2367,6 +2505,12 @@
             status(`Spread width is now ${v} points.`, 'info');
         });
         $('#fth-panel').on('change', '#fth-mode', function () { setPoMode(!this.checked); });
+        $('#fth-panel').on('click', '.fth-best', function () {
+            if (rp) return status('✖ RP is running — stop it first.', 'err');
+            if (best) { if (best.side === String($(this).data('side'))) { best.stop = true; $(this).text('stopping…'); } return; }
+            if (busy || autoBusy || loop) return status('✖ Another order is in progress — try again when it finishes.', 'err');
+            bestPlan(String($(this).data('side')));
+        });
         $('#fth-panel').on('click', '.fth-place', function () {
             if (busy || autoBusy || loop) return;
             const side = String($(this).data('side')), w = $(this).data('w') === 2 || $(this).data('w') === '2' ? WIDTH2 : width, qty = parseInt($('#fth-qty').val(), 10);
