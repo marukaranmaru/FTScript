@@ -22,7 +22,7 @@
 
     function main() {
     /* ================= SETTINGS ================= */
-    const BUILD = 60;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
+    const BUILD = 61;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
     const ROOT = 'SPXW';
     const DISTANCE = 50;        // short strike distance from SPX spot
     const WIDTH = 20;           // main spread width (long = short -/+ 20), changed with wide ▲▼
@@ -1246,7 +1246,7 @@
             picked.clear(); if (this.checked) picked.add(this.dataset.sym);
             $('#fth-pos .fth-pick').not(this).prop('checked', false);
         });
-        $('#fth-pos').on('click', '.fth-legf', function () { if (this.dataset.send === 'ask') return slAsk(this.dataset); if (this.dataset.send === 'sell') return sellAsk(this.dataset); $('#fth-slask').hide(); if (/^csm?$/.test(this.dataset.send)) return closeSpread(this.dataset.sym, true); legOrder(this.dataset.sym, Number(this.dataset.qty), this.dataset.send === '1'); });
+        $('#fth-pos').on('click', '.fth-legf', function () { if (this.dataset.send === 'ask') return slAsk(this.dataset); if (this.dataset.send === 'sell') return sellAsk(this.dataset); if (this.dataset.send === 'add') return addAsk(this.dataset.sym); $('#fth-slask').hide(); if (/^csm?$/.test(this.dataset.send)) return closeSpread(this.dataset.sym, true); legOrder(this.dataset.sym, Number(this.dataset.qty), this.dataset.send === '1'); });
         return $('#fth-dock');
     }
     /* ---------- vertical resize of the three panels: drag the bottom-right corner; double-click it to reset ----------
@@ -1711,6 +1711,7 @@
                     `<td class="r" title="${esc(p.cost)}">${esc(cost2(p.cost))}</td><td class="r">${esc(p.bid)}</td><td class="r">${esc(p.ask)}</td><td class="r">${distCell(p, leg)}</td><td class="r"><b style="color:${plCol(p.pl)}">${esc(p.pl)}</b></td>` +
                     `<td class="c">${qn(p) > 0 ? `<input type="checkbox" class="fth-pick" data-sym="${esc(p.raw)}"${picked.has(p.raw) ? ' checked' : ''} title="Tick this bought leg, then CS / CSM on a sold leg closes the two together">` : ''}</td><td>` +
                     (leg ? btn('ask', 'SL', `Stop loss: shows a line with the quantity and stop price (${STOP_PRICE} to start) to change, then Send places a Buy Close STOP for this sold leg`) +
+                           btn('add', 'Add', 'Add to this spread: shows a line opening MORE of this credit spread (this sold strike, the bought strike it is paired with, or the ✓ ticked bought leg) — change contracts / credit, then Send') +
                            btn('cs', 'CS', 'Close Spread: shows a line closing both legs of this spread, debit at the market price (sold leg ask − bought leg bid + ' + CSM_EXTRA.toFixed(2) + ') — change quantity / debit, then Send')
                          : qn(p) > 0 && /^\S+\s+\d\d\/\d\d\/\d{4}\s+[\d.]+\s+(Call|Put)/i.test(p.raw)
                          ? `<button class="fth-legf" data-send="sell" data-sym="${esc(p.raw)}" data-qty="${qn(p)}" data-bid="${esc(p.bid)}" title="Asks for quantity and limit price, then SENDS a Sell Close LIMIT order for this bought leg">Sell</button>` : '') + '</td>' + `<td class="r">${popCell(p, leg)}</td></tr>`;
@@ -1862,12 +1863,12 @@
     // live leg prices on the CS line: sold leg ask, bought leg bid, and ask − bid
     let csqBusy = false;
     async function csQuotes() {
-        const $a = $('#fth-slask'); if (csqBusy || $a.data('mode') !== 'cs' || !$a.is(':visible') || document.hidden) return;
+        const $a = $('#fth-slask'), mode = $a.data('mode'); if (csqBusy || (mode !== 'cs' && mode !== 'add') || !$a.is(':visible') || document.hidden) return;
         const c = $a.data('c'); if (!c || c.root !== ROOT || c.exp !== todayET()) return;
         csqBusy = true;
         try {
             const [qs, ql] = await Promise.all([optQuote(c.sd, c.short), optQuote(c.sd, c.long)]);
-            const v = qs.ask - ql.bid;
+            const v = mode === 'add' ? qs.bid - ql.ask : qs.ask - ql.bid;     // add: credit received now; cs: debit to pay now
             $a.find('.nat').text(isNaN(v) ? 'n/a' : v.toFixed(2));
         } catch (e) {} finally { csqBusy = false; }
     }
@@ -1927,6 +1928,46 @@
             legMsg('err', sending ? `✖ NOT CONFIRMED: ${name}: ${e.message}. Check Order Status before trying again.` : `✖ Not sent: ${e.message}`);
         } finally { busy = false; setButtons(true); loadOrders(); }
     }
+    /* Add (sold leg): open MORE of the same credit spread. Sold strike = this leg; bought strike = the ✓ ticked bought
+       leg if one is ticked (same root, expiry, put/call), else the bought leg it is paired with on Positions.
+       Shows a line (contracts from the Contracts box, credit from the live bid − ask); Send places it (Open, credit). */
+    async function addAsk(raw) {
+        $('#fth-legmsg').hide();
+        try {
+            const { pos } = parsePositions(await fetchDoc('/cgi-bin/acctpositions')), qn = p => Number(p.qty.replace(/,/g, ''));
+            const parse = p => { const m = p && p.raw.match(/^(\S+)\s+(\d\d\/\d\d\/\d{4})\s+([\d.]+)\s+(Call|Put)/i); return m && { root: m[1].toUpperCase(), exp: m[2], K: parseFloat(m[3]), sd: m[4][0].toUpperCase() }; };
+            const sp = pos.find(p => p.raw === raw && qn(p) < 0), a = parse(sp);
+            if (!a) throw new Error('this sold leg is no longer on Positions');
+            if (a.root !== ROOT || a.exp !== todayET()) throw new Error(`only today's ${ROOT} spreads can be added to here`);
+            let lp = pos.find(p => picked.has(p.raw) && qn(p) > 0), how = 'ticked';
+            if (lp) { const b = parse(lp); if (!b || b.root !== a.root || b.exp !== a.exp || b.sd !== a.sd) throw new Error(`the ticked bought leg (${shortSym(lp.raw)}) is not the same symbol, expiry and put/call as this sold leg`); }
+            else { const g = spreadGroups(pos, qn).find(x => x.some(p => p.raw === raw)); lp = g && g.find(p => qn(p) > 0); how = 'paired'; }
+            const b = parse(lp);
+            if (!b) throw new Error('no bought leg found to pair with this sold leg — tick the bought leg in the ✓ column');
+            if (a.sd === 'P' ? !(b.K < a.K) : !(b.K > a.K)) throw new Error(`the bought ${b.K}${b.sd} is not ${a.sd === 'P' ? 'below' : 'above'} the sold ${a.K}${a.sd}, so it isn't a credit spread`);
+            const c = { root: a.root, exp: a.exp, sd: a.sd, short: a.K, long: b.K };
+            let cr = parseFloat($('#fth-credit').val());
+            try { const [qs, ql] = await Promise.all([optQuote(c.sd, c.short), optQuote(c.sd, c.long)]); const v = qs.bid - ql.ask; if (v >= 0.05) cr = Math.floor(v * 20 + 1e-6) / 20; } catch (e) {}
+            if (!(cr > 0)) cr = 0.05;
+            const q0 = parseInt($('#fth-qty').val(), 10) || 1;
+            $('#fth-slask').data({ mode: 'add', c, max: 999 }).html(`<b style="color:#1b5e20">Add (open more)</b> ${esc(c.root)}: &nbsp;<b class="lt">S</b> <b class="stk sold">${c.short}${c.sd}</b> <b class="lt">B</b> <b class="stk">${c.long}${c.sd}</b> ` +
+                `<span style="color:#78909c;font-size:11px">(${how})</span> <b class="lt">Q</b> <input class="q" type="number" min="1" step="1" value="${q0}"> ` +
+                `<b class="lt" style="color:#0d47a1">C now</b> <span class="lv nat" title="Now: sell leg bid − buy leg ask (what opening pays)">…</span> ` +
+                `<b class="lt">C</b> <input class="p" type="number" min="0.05" step="0.05" value="${cr.toFixed(2)}" title="Credit to send"> <button type="button" class="s send">Send</button> <button type="button" class="x">✕</button>`).show().find('.p').trigger('focus').trigger('select');
+            setTimeout(csQuotes, 0);
+        } catch (e) { legMsg('err', '✖ Add: ' + e.message); }
+    }
+    async function addSend(c, qty, credit) {
+        if (busy || autoBusy || loop || rp || best || cancelling || marketing) return legMsg('err', '✖ Another order is in progress — try again when it finishes.');
+        const w = Math.abs(c.short - c.long), wasClose = poClose;
+        legMsg('info', `Adding: SELL ${c.short}${c.sd} / BUY ${c.long}${c.sd} x${qty} @ ${credit} cr…`);
+        poClose = false;                                  // Add always opens
+        try {
+            const r = await placeNow(c.sd, w, { k: { short: c.short, long: c.long }, qty, credit });
+            const st = $('#fth-status').text();
+            legMsg(r.sent ? (r.out && r.out.state === 'filled' ? 'ok' : 'info') : 'err', r.sent ? st : '✖ Not added: ' + st.replace(/^[✖⚠✔]\s*/, ''));
+        } finally { poClose = wasClose; }
+    }
     function slFill() {
         const $a = $('#fth-slask'), p = Number($a.find('.p').val()), q = Number($a.find('.q').val()), max = $a.data('max');
         if (!(Number.isInteger(q) && q >= 1 && q <= max)) return legMsg('err', `✖ Quantity must be a whole number from 1 to ${max}.`);
@@ -1936,6 +1977,11 @@
             const c = $a.data('c');
             if (p >= Math.abs(c.short - c.long)) return legMsg('err', `✖ A ${p.toFixed(2)} debit is not below the spread width (${Math.abs(c.short - c.long)}).`);
             $a.hide(); return csSend(c, q, p.toFixed(2), $a.data('warn'));
+        }
+        if ($a.data('mode') === 'add') {
+            const c = $a.data('c');
+            if (p >= Math.abs(c.short - c.long)) return legMsg('err', `✖ A ${p.toFixed(2)} credit is not below the spread width (${Math.abs(c.short - c.long)}).`);
+            return addSend(c, q, p.toFixed(2));
         }
         if ($a.data('mode') === 'sell') return sellLong($a.data('sym'), q, p.toFixed(2));
         legOrder($a.data('sym'), q, true, p.toFixed(2));
