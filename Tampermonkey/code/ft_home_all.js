@@ -22,7 +22,7 @@
 
     function main() {
     /* ================= SETTINGS ================= */
-    const BUILD = 30;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
+    const BUILD = 31;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
     const ROOT = 'SPXW';
     const DISTANCE = 50;        // short strike distance from SPX spot
     const WIDTH = 20;           // main spread width (long = short -/+ 20), changed with wide ▲▼
@@ -391,16 +391,43 @@
     // otherwise Preview sees "busy" and silently does nothing
     async function waitIdle(maxMs = 4000) { const t0 = Date.now(); while (busy && Date.now() - t0 < maxMs) await sleep(100); }
 
+    // Open / Close on Place Order (one checkbox): ticked = Open a spread (credit); unticked = Close the spread
+    // at the strikes shown (Buy Close the sold leg, Sell Close the bought leg) for a debit
+    let poClose = false;
+    const legsTxt = (close, side, k, qty, px) => close
+        ? `BUY CLOSE ${ROOT} ${k.short}${side} / SELL CLOSE ${k.long}${side} x${qty} @ ${px} debit`
+        : `SELL ${ROOT} ${k.short}${side} / BUY ${k.long}${side} x${qty} @ ${px} cr`;
+    // closing: Positions must hold the sold leg (short) and the bought leg (long) for at least qty
+    async function closeCheck(side, k, qty) {
+        const doc = await fetchDoc('/cgi-bin/acctpositions');
+        if (!doc.querySelector('.positions, #option_positiontable, tr.header_total')) return 'could not read Positions';
+        const today = todayET(); let sh = 0, lg = 0;
+        for (const p of parsePositions(doc).pos) {
+            const o = optOf(p.raw); if (!o || o.root !== ROOT || o.exp !== today || o.sd !== side) continue;
+            const q = Number(p.qty.replace(/,/g, ''));
+            if (o.K === k.short) sh += q; if (o.K === k.long) lg += q;
+        }
+        if (-sh < qty) return `Positions has ${Math.max(0, -sh)} sold ${k.short}${side} to close, not ${qty}`;
+        if (lg < qty) return `Positions has ${Math.max(0, lg)} bought ${k.long}${side} to close, not ${qty}`;
+        return null;
+    }
+    function setPoMode(close) {
+        poClose = close; lastFill = null;
+        $('#fth-mode').prop('checked', !close); $('#fth-modelbl').text(close ? 'Close' : 'Open').css('color', close ? '#b71c1c' : '#1b5e20');
+        $('#fth-crlbl').text(close ? 'Debit' : 'Credit');
+        $('.fth-auto, .fth-loop').prop('disabled', close).css('opacity', close ? .4 : 1);
+        status(close ? 'CLOSE: F / OK / P close the spread at the strikes shown (Buy Close the sold leg, Sell Close the bought leg) for a DEBIT. Auto and ↻ are off.' : 'OPEN: F / OK / P open a new spread for a credit.', close ? 'warn' : 'info');
+    }
     async function fill(side, w = width) {
         if (busy) return; busy = true; setButtons(false); lastFill = null;
         try {
             await orderForm();
             const qty = parseInt($('#fth-qty').val(), 10);
             const credit = $('#fth-credit').val().trim();
-            if (!(qty >= 1 && qty <= qtyMax())) throw new Error('contracts must be 1-' + qtyMax());
+            if (!(qty >= 1 && (poClose || qty <= qtyMax()))) throw new Error('contracts must be 1-' + qtyMax());   // closing: Positions is checked instead
             if (!(parseFloat(credit) > 0 && parseFloat(credit) < w)) throw new Error('bad credit ' + credit);
             const et = etNow(), hm = et.getHours() * 100 + et.getMinutes();
-            if (hm >= 1400) status('⚠ After 2:00 pm ET Firstrade blocks opening same-day options; preview will likely be rejected.', 'warn');
+            if (!poClose && hm >= 1400) status('⚠ After 2:00 pm ET Firstrade blocks opening same-day options; preview will likely be rejected.', 'warn');
 
             // spot: the panel refreshes it every second, so use that (no lookup wait); fetch only if missing
             let spot = curSpot;
@@ -408,7 +435,8 @@
             const k = calc(side, spot, w), exp = todayET(), tag = side === 'P' ? 'PUT' : 'CALL';
             if (Math.abs(k.short - k.long) !== w) throw new Error('width check failed');
             const quotesP = Promise.all([optQuote(side, k.short), optQuote(side, k.long)]);   // sell-leg bid, buy-leg ask
-            status(`Filling ${tag} spread: SELL ${k.short} / BUY ${k.long}, exp ${exp}, x${qty} @ ${credit} credit…`);
+            const close = poClose, tx2 = close ? 'SC' : 'BO', tx3 = close ? 'BC' : 'SO';
+            status(`Filling ${tag} spread: ${legsTxt(close, side, k, qty, credit)}, exp ${exp}…`);
             log('start', { side, spot, ...k, exp, qty, credit });
 
             // 1) strategy = Spread, with an editable spread form (also after Firstrade's own Preview step)
@@ -423,8 +451,9 @@
             let sL, sS, q2, q3, quoteWarn, want, sideId, problem;
             for (let attempt = 1; attempt <= FILL_TRIES; attempt++) {
                 try {
-                    // 2) transactions: leg1 (2) = Buy Open = long, leg2 (3) = Sell Open = short
-                    setVal('#option_transactionType2', 'BO'); setVal('#option_transactionType3', 'SO');
+                    // 2) transactions: leg1 (2) = the long option (Buy Open, or Sell Close when closing),
+                    //    leg2 (3) = the short option (Sell Open, or Buy Close when closing)
+                    setVal('#option_transactionType2', tx2); setVal('#option_transactionType3', tx3);
 
                     // 3) contracts + symbol (page syncs the other leg on keyup)
                     setVal('#option_contracts2', String(qty), ['keyup', 'change']);
@@ -464,13 +493,14 @@
                     pick('#option_callputtype2_' + want2); pick('#option_callputtype3_' + want2);
                     quoteWarn = '';
 
-                    // 7) credit + net price
-                    pick('#limittype_C3');
+                    // 7) credit (open) or debit (close) + net price
+                    if (close) { const r = typeRadio('debit', '#limittype_C3'); if (!r) throw new Error('could not find "Debit" on the form'); pick(r); }
+                    else pick('#limittype_C3');
                     setVal('input[name="netprice_sp"]', credit, ['keyup', 'change']);
 
                     // 8) read everything back before preview
                     want = {
-                        '#option_transactionType2': 'BO', '#option_transactionType3': 'SO',
+                        '#option_transactionType2': tx2, '#option_transactionType3': tx3,
                         '#option_contracts2': String(qty), '#option_contracts3': String(qty),
                         '#option_underlyingsymbol2': ROOT, '#option_underlyingsymbol3': ROOT,
                         '#option_expdate2': exp, '#option_expdate3': exp,
@@ -478,7 +508,7 @@
                         'input[name="netprice_sp"]': credit
                     };
                     sideId = side === 'P' ? 'put' : 'call';
-                    problem = checkForm(want, sideId);
+                    problem = checkForm(want, sideId, close);
                     if (problem) throw new Error(problem);
                     break;
                 } catch (e) {
@@ -493,15 +523,15 @@
             }
 
             // form is filled — nothing is sent (F stops here; OK goes on to Preview)
-            lastFill = { want, sideId, side, k, qty, credit };
-            const over = limitCheck(side, w, qty);
-            status(`✔ Filled: SELL ${ROOT} ${k.short}${side} / BUY ${k.long}${side} x${qty} @ ${credit} cr. Click OK to fill and open Preview.` +
+            lastFill = { want, sideId, side, k, qty, credit, close };
+            const over = close ? null : limitCheck(side, w, qty);
+            status(`✔ Filled: ${legsTxt(close, side, k, qty, credit)}. Click OK to fill and open Preview.` +
                    (over ? '\n⚠ Over limit — Preview will be blocked: ' + over : ''), over ? 'err' : 'ok');
             // bid/ask line added when the quotes arrive, without holding up the buttons
             quotesP.then(([qs, ql]) => { if (lastFill && lastFill.k === k && $('#fth-status').text().startsWith('✔ Filled')) {
                 const nat = qs.bid - ql.ask;
-                status(`✔ Filled: SELL ${ROOT} ${k.short}${side} / BUY ${k.long}${side} x${qty} @ ${credit} cr.\n` +
-                   `Sell ${k.short}${side} bid ${fmt(qs.bid)} · Buy ${k.long}${side} ask ${fmt(ql.ask)} → natural ${isNaN(nat) ? 'n/a' : (nat >= 0 ? 'credit ' : 'debit ') + Math.abs(nat).toFixed(2)}\n` +
+                status(`✔ Filled: ${legsTxt(close, side, k, qty, credit)}.\n` + (close ? '' :
+                   `Sell ${k.short}${side} bid ${fmt(qs.bid)} · Buy ${k.long}${side} ask ${fmt(ql.ask)} → natural ${isNaN(nat) ? 'n/a' : (nat >= 0 ? 'credit ' : 'debit ') + Math.abs(nat).toFixed(2)}\n`) +
                    `Form filled (nothing sent). Click OK to fill and open Preview.` + quoteWarn + (over ? '\n⚠ Over limit — Preview will be blocked: ' + over : ''),
                    over ? 'err' : quoteWarn ? 'warn' : 'ok'); } }).catch(() => {});
             log('filled', { side, ...k, exp, qty, credit, spot });
@@ -837,6 +867,7 @@
         }
     }
     function loopClick(btn) {
+        if (poClose && !loop) return status('✖ ↻ only opens spreads — tick Open first.', 'err');
         const side = $(btn).data('side'), w = $(btn).data('w') === 'main' ? width : WIDTH2;
         if (loop) {                                    // running → stop request
             if (loop.btn === btn) { loop.stop = true; loopLabel(btn, 'stopping…', true); }
@@ -849,14 +880,15 @@
         runLoop(side, w, btn);
     }
 
-    function checkForm(want, sideId) {
+    function checkForm(want, sideId, close) {
         for (const [sel, v] of Object.entries(want)) {
             const got = String(F$(sel).val() || '').toUpperCase();
             if (got !== v.toUpperCase()) return `${sel}: got "${got}", want "${v}"`;
         }
         if (!F$('#option_callputtype2_' + sideId).prop('checked') || !F$('#option_callputtype3_' + sideId).prop('checked'))
             return 'put/call radio not set';
-        if (!F$('#limittype_C3').prop('checked')) return 'Credit not selected';
+        if (close) { const r = typeRadio('debit', '#limittype_C3'); if (!r || !r.checked) return 'Debit not selected'; }
+        else if (!F$('#limittype_C3').prop('checked')) return 'Credit not selected';
         return null;
     }
 
@@ -873,13 +905,13 @@
             // date or strike: put back any that went missing (only when the wanted value is in the list)
             for (const sel of ['#option_expdate2', '#option_expdate3', '#option_strike2', '#option_strike3'])
                 if (F$(sel).val() !== f.want[sel] && hasOpt(sel, f.want[sel])) { log('re-setting', sel, f.want[sel]); setVal(sel, f.want[sel]); }
-            const diff = checkForm(f.want, f.sideId);
+            const diff = checkForm(f.want, f.sideId, f.close);
             // use what is actually on the Firstrade form now (in case it was edited by hand)
             const side = F$('#option_callputtype3_put').prop('checked') ? 'P' : F$('#option_callputtype3_call').prop('checked') ? 'C' : f.side;
             const w = Math.abs(parseFloat(F$('#option_strike2').val()) - parseFloat(F$('#option_strike3').val()));
             const qty = parseInt(F$('#option_contracts3').val(), 10);
             if (!(w > 0) || !(qty > 0)) return status('✖ Preview blocked: could not read strikes / contracts from the form', 'err');
-            const why = limitCheck(side, w, qty);
+            const why = f.close ? await closeCheck(side, f.k, qty) : limitCheck(side, w, qty);
             if (why) { status('✖ Preview blocked: ' + why, 'err'); log('preview blocked', why); return; }
             // Firstrade sometimes hasn't loaded a leg's bid/ask yet: reload it before previewing
             status('Checking Firstrade quotes on the form…');
@@ -890,7 +922,7 @@
             }
             await openPreview(side);
             if (diff) status(`⚠ Form was changed since fill (${diff}). Preview opened — check it carefully.`, 'warn');
-            else status(`✔ Preview: SELL ${ROOT} ${f.k.short}${f.side} / BUY ${f.k.long}${f.side} x${f.qty} @ ${f.credit} cr. Within limit. Review, then click Send Order yourself.`, 'ok');
+            else status(`✔ Preview: ${legsTxt(f.close, f.side, f.k, f.qty, f.credit)}. ${f.close ? 'Positions checked' : 'Within limit'}. Review, then click Send Order yourself.`, 'ok');
             log('preview requested', f);
         } catch (e) { status('✖ ' + e.message, 'err'); log('preview error', e); }
         finally { busy = false; setButtons(true); }
@@ -1097,6 +1129,8 @@
             #fth-dock #fth-panel>:not(.fth-hd):not(style){margin-left:10px;margin-right:10px;max-width:600px}
             #fth-dock #fth-panel>#fth-plan{margin-top:6px}
             #fth-dock #fth-panel .fth-sep{margin:5px 0}
+            #fth-dock #fth-panel .fth-mode{margin-left:10px;font:700 12px sans-serif;cursor:pointer;user-select:none}
+            #fth-dock #fth-panel .fth-mode input{margin:0 2px 0 0;vertical-align:-2px}
             #fth-dock #fth-panel .fth-cash{padding:3px 8px;line-height:17px}
             /* Max Contracts box: a small grid, every number in its own column */
             #fth-dock #fth-panel .fth-pl{padding:4px 8px;display:grid;grid-template-columns:auto auto auto;justify-content:start;column-gap:14px;row-gap:2px;align-items:center;white-space:nowrap;line-height:20px}
@@ -1932,7 +1966,7 @@
         const c = { ok: '#1b5e20', err: '#b71c1c', warn: '#e65100' }[kind] || '#333';
         $('#fth-status').text(msg).css({ color: c, 'white-space': 'pre-line' });
     }
-    function setButtons(on) { $('#fth-put, #fth-call, #fth-put2, #fth-call2, #fth-stop, .fth-auto, .fth-fill, .fth-place').prop('disabled', !on).css('opacity', on ? 1 : 0.5); }
+    function setButtons(on) { $('#fth-put, #fth-call, #fth-put2, #fth-call2, #fth-stop, .fth-auto, .fth-fill, .fth-place').prop('disabled', !on).css('opacity', on ? 1 : 0.5); if (poClose) $('.fth-auto, .fth-loop').prop('disabled', true).css('opacity', .4); }
     function showSpot(s) {
         const first = !(curSpot > 1000);
         curSpot = s.spot;
@@ -2000,6 +2034,7 @@
     }
     let autoBusy = false;
     async function autoPlace(side) {
+        if (poClose) return status('✖ Auto only opens spreads — tick Open first.', 'err');
         if (busy || autoBusy) return;                               // one Auto place at a time (no double orders)
         autoBusy = true; $('.fth-auto').prop('disabled', true).css('opacity', .5);
         const tag = side === 'P' ? 'PUT' : 'CALL', w = WIDTH2;
@@ -2031,7 +2066,7 @@
             log('auto place: sent', f);
             loadPositions(true);
         } catch (e) { status('✖ Auto place: ' + e.message, 'err'); log('auto place error', e); }
-        finally { autoBusy = false; $('.fth-auto').prop('disabled', false).css('opacity', 1); }
+        finally { autoBusy = false; $('.fth-auto').prop('disabled', false).css('opacity', 1); if (poClose) $('.fth-auto').prop('disabled', true).css('opacity', .4); }
     }
 
     // P: place now: fill this row's spread, Preview (limit + quote checks) and SEND, in one click
@@ -2049,14 +2084,14 @@
             await preview();                                         // limit + quote checks, opens Firstrade Preview
             const send = findSend();
             if (!send) { status('✖ NOT placed: ' + $('#fth-status').text().replace(/^[✖⚠✔]\s*/, ''), 'err'); return; }
-            status(`Placing ${tag}: sending SELL ${f.k.short} / BUY ${f.k.long} x${f.qty} @ ${f.credit} credit…`);
+            status(`Placing ${tag}: sending ${legsTxt(f.close, side, f.k, f.qty, f.credit)}…`);
             log('place now: sending', f);
             send.click();
             const r = await waitFor(() => { const e = spErr(); if (e) return { e };
                 if (spDone() || F$('.submittedonly1').is(':visible') || F$('#optionorder_submitted_content').is(':visible')) return { ok: 1 }; },
                 15000, 'order confirmation (check Order Status!)');
             if (r.e) throw new Error('Firstrade rejected order: ' + r.e);
-            const what = `SELL ${ROOT} ${f.k.short}${side} / BUY ${f.k.long}${side} x${f.qty} @ ${f.credit} cr`;
+            const what = legsTxt(f.close, side, f.k, f.qty, f.credit);
             status(`✔ ORDER PLACED: ${what}.\nChecking Order Status: executed or open…`, 'ok');
             log('place now: sent', f);
             // placed → executed (filled) or still open, from Order Status (up to ~25 s)
@@ -2070,7 +2105,7 @@
             log('place now: outcome', out);
             loadPositions(true);
         } catch (e) { status('✖ NOT placed: ' + e.message, 'err'); log('place now error', e); }
-        finally { autoBusy = false; $('.fth-place, .fth-auto').prop('disabled', false).css('opacity', 1); }
+        finally { autoBusy = false; $('.fth-place, .fth-auto').prop('disabled', false).css('opacity', 1); if (poClose) $('.fth-auto').prop('disabled', true).css('opacity', .4); }
     }
 
     function recompute() {
@@ -2115,7 +2150,8 @@
         <div class="fth-sep"></div>
         <div style="white-space:nowrap">Contracts <span class="fth-combo"><input id="fth-qty" value="${DEFAULT_QTY}"><select id="fth-qtysel" title="pick contracts">${
                  qtyOptions(MAX_QTY)}</select></span>
-             &nbsp;Credit <input id="fth-credit" value="${DEFAULT_CREDIT}" style="width:42px"><span class="fth-ud"><button class="fth-carr" data-d="1" title="+0.05">▲</button><button class="fth-carr" data-d="-1" title="-0.05">▼</button></span></div>
+             &nbsp;<span id="fth-crlbl">Credit</span> <input id="fth-credit" value="${DEFAULT_CREDIT}" style="width:42px"><span class="fth-ud"><button class="fth-carr" data-d="1" title="+0.05">▲</button><button class="fth-carr" data-d="-1" title="-0.05">▼</button></span>
+             <label class="fth-mode" title="Ticked: Open a new spread (credit). Unticked: Close the spread at the strikes shown (debit)"><input type="checkbox" id="fth-mode" checked> <span id="fth-modelbl" style="color:#1b5e20">Open</span></label></div>
         <div class="fth-sep"></div>
         <div class="fth-side fth-pbox" data-x="P">
           <div class="fth-tall"><button class="fth-arr" data-side="P" data-d="-${STEP}" title="strikes -${STEP}">▲</button><button class="fth-arr" data-side="P" data-d="${STEP}" title="strikes +${STEP}">▼</button></div>
@@ -2169,6 +2205,7 @@
         $('#fth-panel').on('click', '.fth-fill', async function () { if (busy || autoBusy || loop) return; await fill($(this).data('side'), $(this).data('w') === 'main' ? width : WIDTH2); if (lastFill) openFormPanel(); });
         $('#fth-panel').on('click', '.fth-loop', function () { loopClick(this); });
         $('#fth-panel').on('click', '.fth-auto', function () { autoPlace($(this).data('side')); });
+        $('#fth-panel').on('change', '#fth-mode', function () { setPoMode(!this.checked); });
         $('#fth-panel').on('click', '.fth-place', function () { placeNow($(this).data('side'), $(this).data('w') === 2 || $(this).data('w') === '2' ? WIDTH2 : width); });
         // PUT / CALL tiles: open one, the other closes. PUT is open when the page loads.
         const openSide = x => $('#fth-panel .fth-side').each(function () { $(this).toggleClass('collapsed', $(this).data('x') !== x); });
