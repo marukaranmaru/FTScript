@@ -22,7 +22,7 @@
 
     function main() {
     /* ================= SETTINGS ================= */
-    const BUILD = 40;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
+    const BUILD = 42;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
     const ROOT = 'SPXW';
     const DISTANCE = 50;        // short strike distance from SPX spot
     const WIDTH = 20;           // main spread width (long = short -/+ 20), changed with wide ▲▼
@@ -1139,14 +1139,21 @@
             #fth-dock #fth-panel #fth-pask{margin:4px 0 2px;padding:3px 6px;background:#fffde7;border:1px solid #e0d9a8;border-radius:4px;font:12px/24px sans-serif}
             #fth-dock #fth-panel #fth-pask input{width:56px;margin:0 6px 0 2px;font:700 12px sans-serif}
             #fth-dock #fth-panel>#fth-pask{max-width:none}
+            #fth-dock #fth-panel #fth-pask .lbl{display:inline-block;margin:0 6px 0 3px;font:700 13px sans-serif;color:#222}
             #fth-dock #fth-panel #fth-pask .away{display:inline-block;min-width:74px;margin-right:8px;font:700 12px sans-serif}
+            #fth-dock #fth-slask .lv{display:inline-block;min-width:58px;margin-right:8px;color:#0d47a1;font-weight:700}
+            #fth-dock #fth-slask .lv.nat{min-width:96px}
             #fth-dock #fth-panel #fth-pask .nat{display:inline-block;min-width:92px;margin-right:10px;color:#0d47a1;font:700 12px sans-serif}
             #fth-dock #fth-panel .fth-place.armed{background:#e65100!important}
             #fth-dock #fth-panel #fth-pask .s.armed{background:#e65100}
             #fth-dock #fth-panel .fth-pask{margin-left:4px;padding:3px 6px;border-radius:4px;background:#fff;font:700 12px sans-serif;cursor:pointer}
             #fth-dock #fth-panel .fth-reset{display:none}   /* reset: not needed any more */
             #fth-dock #fth-panel .fth-mode{margin-left:10px;font:700 12px sans-serif;cursor:pointer;user-select:none}
-            #fth-dock #fth-panel #fth-wsel{margin-left:3px;font:700 12px sans-serif;padding:0 2px;border:1px solid #90a4ae;border-radius:3px}
+            #fth-dock #fth-panel #fth-wsel{-webkit-appearance:none;appearance:none;margin-left:4px;height:22px;padding:0 22px 0 10px;border:1px solid #90caf9;border-radius:12px;background:#e3f2fd url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20width%3D%2710%27%20height%3D%276%27%3E%3Cpath%20d%3D%27M0%200l5%206%205-6z%27%20fill%3D%27%231565c0%27/%3E%3C/svg%3E") no-repeat right 8px center/9px 6px;color:#0d47a1;font:700 13px sans-serif;cursor:pointer;outline:none;vertical-align:middle;transition:box-shadow .15s}
+            #fth-dock #fth-panel #fth-wsel:hover,#fth-dock #fth-panel #fth-wsel:focus{box-shadow:0 0 0 2px rgba(21,101,192,.15)}
+            #fth-dock #fth-panel #fth-wsel option{color:#222;background:#fff}
+            #fth-dock #fth-panel .fth-mode{font:13px sans-serif;color:#222}
+            #fth-dock #fth-panel #fth-modelbl{font-weight:700}
             #fth-dock #fth-panel .fth-mode input{margin:0 2px 0 0;vertical-align:-2px}
             #fth-dock #fth-panel .fth-cash{padding:3px 8px;line-height:17px}
             /* Max Contracts box: a small grid, every number in its own column */
@@ -1680,7 +1687,7 @@
             const c = { root: s.root, exp: s.exp, sd: s.sd, qty, short: s.K, long: l.K, price };
             const name = `CLOSE SPREAD at ${price} DEBIT${how}: BUY CLOSE ${c.short}${c.sd} / SELL CLOSE ${c.long}${c.sd}, ${c.qty}× ${c.root} exp ${c.exp}`;
             const stops = await openStops().catch(() => null), st = c.root === ROOT && c.exp === todayET() && stops ? stops[legKey(c.sd, c.short)] : 0;
-            const warn = st ? '\n⚠ The sold leg still has a working stop: cancel it (C on Order Status), or Firstrade may reject this order.' : '';
+            const warn = st ? '\n⚠ The sold leg still has a working stop: cancel it (Can on Order Status), or Firstrade may reject this order.' : '';
             // CS and CSM: nothing goes to the order page yet. Check quantity + debit on the line under Positions, then Send
             formMsg('info', `Ready (nothing filled or sent yet): ${name}.` + warn);
             return csAsk(c, warn);
@@ -1745,10 +1752,27 @@
     // CS line under Positions: quantity + debit (editable) and Send
     function csAsk(c, warn) {
         $('#fth-legmsg').hide();
-        $('#fth-slask').data({ mode: 'cs', c, warn, max: c.qty }).html(`<b>Close spread</b> ${c.short}${c.sd} / ${c.long}${c.sd} ${esc(c.root)}: &nbsp;qty <input class="q" type="number" min="1" max="${c.qty}" step="1" value="${c.qty}"> ` +
+        $('#fth-slask').data({ mode: 'cs', c, warn, max: c.qty }).html(`<b>Close spread</b> ${esc(c.root)}: &nbsp;sell leg <b>${c.short}${c.sd}</b> <span class="lv sa" title="ask: what buying it back costs now">ask …</span> ` +
+            `buy leg <b>${c.long}${c.sd}</b> <span class="lv lb" title="bid: what selling it brings now">bid …</span> ` +
+            `qty <input class="q" type="number" min="1" max="${c.qty}" step="1" value="${c.qty}"> <span class="lv nat" title="Now: sell leg ask − buy leg bid">now …</span> ` +
             `debit $ <input class="p" type="number" min="0.05" step="0.05" value="${c.price}"> <button type="button" class="s send">Send</button> <button type="button" class="x">✕</button>` +
             (warn ? `<div style="color:#e65100">${esc(warn.trim())}</div>` : '')).show().find('.p').trigger('focus').trigger('select');
+        setTimeout(csQuotes, 0);
     }
+    // live leg prices on the CS line: sold leg ask, bought leg bid, and ask − bid
+    let csqBusy = false;
+    async function csQuotes() {
+        const $a = $('#fth-slask'); if (csqBusy || $a.data('mode') !== 'cs' || !$a.is(':visible') || document.hidden) return;
+        const c = $a.data('c'); if (!c || c.root !== ROOT || c.exp !== todayET()) return;
+        csqBusy = true;
+        try {
+            const [qs, ql] = await Promise.all([optQuote(c.sd, c.short), optQuote(c.sd, c.long)]);
+            const v = qs.ask - ql.bid;
+            $a.find('.sa').text(`ask ${fmt(qs.ask)}`); $a.find('.lb').text(`bid ${fmt(ql.bid)}`);
+            $a.find('.nat').text(isNaN(v) ? 'now n/a' : `now ${v >= 0 ? 'debit' : 'credit'} ${Math.abs(v).toFixed(2)}`);
+        } catch (e) {} finally { csqBusy = false; }
+    }
+    setInterval(csQuotes, 1000);
     async function csSend(c0, qty, price, warn) {
         if (busy || autoBusy || loop || cancelling || marketing) return legMsg('err', '✖ Another order is in progress — try again when it finishes.');
         const c = { ...c0, qty, price }, name = csName(c);
@@ -2291,15 +2315,16 @@
             if (!(spot > 1000)) return status('✖ no SPX price yet', 'err');
             const k = calc(side, spot, WIDTH2), num = 'type="number" step="5"';
             $('#fth-pask').data({ side }).html(`<b style="color:${side === 'P' ? '#c62828' : '#2e7d32'}">${side === 'P' ? 'PUT' : 'CALL'}</b> ${poClose ? '<b style="color:#b71c1c">CLOSE</b>' : 'OPEN'}: &nbsp;` +
-                `${poClose ? 'debit' : 'credit'} $ <input class="p" type="number" min="0.05" step="0.05" value="${esc($('#fth-credit').val())}"><span class="nat" title="${poClose ? 'Now: sell leg ask − buy leg bid (what closing costs)' : 'Now: sell leg bid − buy leg ask (what opening pays)'}">now …</span> ` +
+                `sell <b class="ks lbl" data-v="${k.short}">${k.short}${side}</b><span class="away" title="Sell strike's distance from SPX spot"></span> buy <b class="kl lbl" data-v="${k.long}">${k.long}${side}</b> ` +
                 `qty <input class="q" type="number" min="1" step="1" value="${esc($('#fth-qty').val())}"> ` +
-                `sell <input class="ks" ${num} value="${k.short}"><span class="away" title="Sell strike's distance from SPX spot"></span> buy <input class="kl" ${num} value="${k.long}"> ` +
+                `<span class="nat" title="${poClose ? 'Now: sell leg ask − buy leg bid (what closing costs)' : 'Now: sell leg bid − buy leg ask (what opening pays)'}">now …</span>` +
+                `${poClose ? 'debit' : 'credit'} $ <input class="p" type="number" min="0.05" step="0.05" value="${esc($('#fth-credit').val())}"> ` +
                 '<button type="button" class="s send">Send</button> <button type="button" class="x">✕</button>').show().find('.p').trigger('focus').trigger('select');
             paskNat();
         });
         const paskSend = () => {
             const $a = $('#fth-pask'), side = $a.data('side');
-            const px = Number($a.find('.p').val()), qty = Number($a.find('.q').val()), ks = Number($a.find('.ks').val()), kl = Number($a.find('.kl').val());
+            const px = Number($a.find('.p').val()), qty = Number($a.find('.q').val()), ks = Number($a.find('.ks').data('v')), kl = Number($a.find('.kl').data('v'));
             const w = Math.abs(ks - kl);
             if (!(px > 0 && Math.abs(px * 100 - Math.round(px * 100)) < 1e-6)) return status('✖ Enter a price like 0.50.', 'err');
             if (!(Number.isInteger(qty) && qty >= 1)) return status('✖ Contracts must be a whole number, 1 or more.', 'err');
@@ -2316,7 +2341,7 @@
         let natBusy = false;
         async function paskNat() {
             const $a = $('#fth-pask'); if (natBusy || !$a.is(':visible') || document.hidden) return;
-            const side = String($a.data('side')), ks = Number($a.find('.ks').val()), kl = Number($a.find('.kl').val());
+            const side = String($a.data('side')), ks = Number($a.find('.ks').data('v')), kl = Number($a.find('.kl').data('v'));
             if (ks > 0 && curSpot > 1000) {              // how far the sell strike is from SPX
                 const away = side === 'P' ? curSpot - ks : ks - curSpot;
                 $a.find('.away').text(away > 0 ? `${away.toFixed(1)} away` : `ITM ${(-away).toFixed(1)}`).css('color', away > 0 ? '#37474f' : '#b71c1c');
@@ -2332,7 +2357,6 @@
             finally { natBusy = false; }
         }
         setInterval(paskNat, 1000);
-        $('#fth-pask').on('input', '.ks, .kl', () => setTimeout(paskNat, 0));
         $('#fth-pask').on('click', '.s', paskSend).on('click', '.x', () => $('#fth-pask').hide()).on('keydown', 'input', e => { if (e.key === 'Enter') paskSend(); });
         $('#fth-panel').on('change', '#fth-mode', () => $('#fth-pask').hide());
         $('#fth-panel').on('change', '#fth-wsel', function () {      // new spread width: everything follows
