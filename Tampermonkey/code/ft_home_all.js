@@ -22,7 +22,7 @@
 
     function main() {
     /* ================= SETTINGS ================= */
-    const BUILD = 50;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
+    const BUILD = 51;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
     const ROOT = 'SPXW';
     const DISTANCE = 50;        // short strike distance from SPX spot
     const WIDTH = 20;           // main spread width (long = short -/+ 20), changed with wide ▲▼
@@ -1217,6 +1217,7 @@
         $('#fth-formx').on('click', () => { showForm(false); openFormPanel(); });
         $('#fth-orders').on('click', '.fth-order-c', function () { cancelClick(this.dataset.id, this.dataset.what); });
         $('#fth-orders').on('click', '.fth-order-e', function () { editOpen(this.dataset); });
+        $('#fth-orders').on('click', '.fth-order-fe', function () { ftEdit(this.dataset.id, this.dataset.what); });
         $('#fth-omsg').on('click', '.x', () => {        // close the line; a waiting "Sure?" is called off too
             $('#fth-omsg').hide();
             cancelArm = { id: null, at: 0 }; marketArm = { id: null, at: 0 };
@@ -1492,7 +1493,42 @@
         } finally { marketing = null; busy = false; setButtons(true); loadOrders(); }
     }
     const orderText = value => String(value || '').replace(/\s+/g, ' ').trim();
-    const orderBtns = (id, td, what) => cancelBtn(id, what) + (td ? (typeOf(td) === 'market' ? '' : marketBtn(id, what)) + editBtn(id, what, td) : '');
+    // ftEdit = Firstrade's own Edit: for every open order that isn't a stop-loss leg (those keep the Edit line above).
+    // Opens Order Status in the order frame, clicks Firstrade's Edit link for this order and shows the frame full
+    // size, so you get exactly Firstrade's edit screen and send the change yourself.
+    const ftEditBtn = (id, what) => cancelling || marketing ? '' :
+        ` <button type="button" class="fth-order-e fth-order-fe" data-id="${esc(id)}" data-what="${esc(what)}" title="Edit this order on Firstrade's own Edit screen">Edit</button>`;
+    async function ftEdit(id, what) {
+        if (cancelling || marketing) return orderMsg('warn', 'Another change is running — wait for it to finish.');
+        if (busy || autoBusy || loop || rp || best) return orderMsg('err', '✖ Another order is in progress — try again when it finishes.');
+        busy = true;
+        orderMsg('info', `Opening Firstrade's Edit for ${what}…`);
+        try {
+            frameUsed = Date.now();
+            if (!frame || !frame.isConnected) {
+                frame = document.createElement('iframe');
+                frame.name = frame.id = FRAME;
+                frame.src = '/cgi-bin/main#/cgi-bin/orderstatus';
+                Object.assign(frame.style, { position: 'fixed', zIndex: 99998, border: '2px solid #1565c0', background: '#fff' });
+                showForm(false);
+                document.body.appendChild(frame);
+            } else {
+                await waitFor(() => FW().headerChange, 8000, 'the Firstrade page');
+                FW().headerChange('/cgi-bin/orderstatus');
+            }
+            const d = () => frame.contentWindow.document;
+            const link = await waitFor(() => { const r = d().getElementById(id); return r && r.querySelector('.edi2'); }, 15000, 'that order on Order Status');
+            await sleep(400);                                        // let Firstrade attach its click handlers
+            const row = d().getElementById(id), a = row && row.querySelector('.edi2');
+            if (!a) throw new Error('Firstrade shows no Edit for this order (already filled or cancelled?)');
+            hideOldPanel();
+            a.click();
+            showForm(true);
+            orderMsg('ok', `Firstrade's Edit is open for ${what} — change it there and send it yourself. ✕ Hide closes the view.`);
+        } catch (e) { orderMsg('err', `✖ Could not open Firstrade's Edit: ${e.message}`); log('ft edit', e); }
+        finally { busy = false; }
+    }
+    const orderBtns = (id, td, what, fe) => cancelBtn(id, what) + (td ? (typeOf(td) === 'market' ? '' : marketBtn(id, what)) + editBtn(id, what, td) : fe ? ftEditBtn(id, what) : '');
     async function loadOrders() {
         if (ordersBusy) return; ordersBusy = true; refreshActivity('orders', true);
         try {
@@ -1503,7 +1539,7 @@
                 const td = tr.querySelectorAll('td');
                 if (td.length < 9) continue;
                 const col = i => cellLines(td[i]).map(v => esc(orderText(v))).join('<br>');     // one line per leg, like Firstrade
-                const can = !!tr.querySelector('.can'), cell = td[8].cloneNode(true);             // .can = Firstrade's own Cancel link
+                const can = !!tr.querySelector('.can'), fe = !!tr.querySelector('.edi2'), cell = td[8].cloneNode(true);   // .can / .edi2 = Firstrade's own Cancel / Edit links
                 cell.querySelectorAll('.can, .edi2').forEach(x => x.remove());
                 const divs = [...cell.querySelectorAll('div')].map(txt).filter(Boolean), st = divs.length ? divs : [txt(cell)];
                 const all = st.filter(Boolean).join(' / ') || 'Status unavailable';
@@ -1511,7 +1547,7 @@
                 const status = st.filter(Boolean).map(v => { const m = v.match(/^(.*?)(\s*@.*)$/); return m ? `<b>${esc(m[1])}</b>${esc(m[2])}` : `<b>${esc(v)}</b>`; }).join('<br>') || esc(all);
                 const isOpen = can || st.some(s => /\bopen\b/i.test(s)) && !/cancel|reject|expire|filled|bought|sold/i.test(all);
                 rows += `<tr><td>${col(0).replace('<br>', ' ')}</td><td>${col(1)}</td><td class="r">${col(2)}</td><td class="s">${col(3)}</td><td>${col(4)}</td><td class="r">${col(5)}</td>` +
-                    `<td style="color:${color}">${status}</td><td>${isOpen ? orderBtns(tr.id, can && !/partial/i.test(all) && canReplace(td) ? td : null, `${cellLines(td[1]).map(orderText).filter(Boolean).join(' / ')} ${cellLines(td[2]).map(orderText).filter(Boolean)[0] || ''}× ${cellLines(td[3]).map(orderText).filter(Boolean).map(shortSym).join(' / ')}`) : ''}</td></tr>`;
+                    `<td style="color:${color}">${status}</td><td>${isOpen ? orderBtns(tr.id, can && !/partial/i.test(all) && canReplace(td) ? td : null, `${cellLines(td[1]).map(orderText).filter(Boolean).join(' / ')} ${cellLines(td[2]).map(orderText).filter(Boolean)[0] || ''}× ${cellLines(td[3]).map(orderText).filter(Boolean).map(shortSym).join(' / ')}`, fe) : ''}</td></tr>`;
             }
             setList('#fth-orders', rows ? '<table class="fth-orders-table"><thead><tr><th>Date/Time</th><th>Transaction</th><th class="r">Qty</th><th>Symbol</th><th>Type</th>' +
                 `<th class="r">Price</th><th>Status</th><th>Action</th></tr></thead><tbody>${rows}</tbody></table>` : 'No orders.');
