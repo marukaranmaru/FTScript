@@ -22,7 +22,7 @@
 
     function main() {
     /* ================= SETTINGS ================= */
-    const BUILD = 29;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
+    const BUILD = 30;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
     const ROOT = 'SPXW';
     const DISTANCE = 50;        // short strike distance from SPX spot
     const WIDTH = 20;           // main spread width (long = short -/+ 20), changed with wide ▲▼
@@ -1053,6 +1053,7 @@
             #fth-dock .fth-lbox .fth-h{margin:0;padding:2px 6px;background:#e8eff8;color:#16406f;font:700 12px/16px Lato,Arial,sans-serif}
             #fth-dock .fth-lbox .fth-h span{font-weight:400;color:#5b7088}
             #fth-dock .fth-lbox .fth-refresh{font-size:12px}
+            #fth-dock .fth-hd>.fth-refresh{display:none}   /* the Auto refresh buttons replace the ↻ icons */
             #fth-dock #fth-as{margin-left:8px;height:16px;padding:0 8px;border:1px solid #90a4ae;border-radius:3px;background:#fff;color:#607d8b;font:700 11px/14px sans-serif;cursor:pointer}
             #fth-dock .fth-ar{margin-left:8px;height:16px;padding:0 7px;border:1px solid #90a4ae;border-radius:3px;background:#fff;color:#78909c;font:700 11px/14px sans-serif;cursor:pointer;vertical-align:1px}
             #fth-dock .fth-ar.on{border-color:#1565c0;background:#e3f2fd;color:#1565c0}
