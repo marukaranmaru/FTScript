@@ -22,7 +22,7 @@
 
     function main() {
     /* ================= SETTINGS ================= */
-    const BUILD = 28;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
+    const BUILD = 29;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
     const ROOT = 'SPXW';
     const DISTANCE = 50;        // short strike distance from SPX spot
     const WIDTH = 20;           // main spread width (long = short -/+ 20), changed with wide ▲▼
@@ -1515,7 +1515,7 @@
                     (leg ? btn(1, 'SL $' + Number(STOP_PRICE), `SENDS a Buy Close STOP ${STOP_PRICE} for this sold leg, in one click`, true) +
                            btn('ask', 'SL?', 'Asks for the stop price, then SENDS a Buy Close STOP for this sold leg') +
                            btn('cs', 'CS', 'Close Spread: fills an order closing both legs of this spread at a 0.05 debit, then lets you change quantity / debit and Send') +
-                           btn('csm', 'CSM', 'Close Spread at the market price: fills an order closing both legs, debit = sold leg ask - bought leg bid + 0.10, then lets you change quantity / debit and Send', true)
+                           btn('csm', 'CSM', 'Close Spread at the market price: fills an order closing both legs, debit = sold leg ask - bought leg bid + 0.10, then lets you change quantity / debit and Send')
                          : qn(p) > 0 && /^\S+\s+\d\d\/\d\d\/\d{4}\s+[\d.]+\s+(Call|Put)/i.test(p.raw)
                          ? `<button class="fth-legf" data-send="sell" data-sym="${esc(p.raw)}" data-qty="${qn(p)}" data-bid="${esc(p.bid)}" title="Asks for quantity and limit price, then SENDS a Sell Close LIMIT order for this bought leg">Sell</button>` : '') + '</td></tr>';
             }));
@@ -1532,7 +1532,7 @@
     // F / P on a sold leg: Buy Close STOP for that leg, on a fresh order form in the frame. F = fill only, P = fill and SEND.
     // CS: fill an order that closes both legs of the spread at a CS_DEBIT net debit. CSM: the same at
     // (sold leg ask - bought leg bid + CSM_EXTRA). Either way you can change quantity / debit, then Send.
-    const CS_DEBIT = 0.05, CSM_EXTRA = 0.10;
+    const CS_DEBIT = 0.05, CSM_EXTRA = 0.10;   // CS / CSM only work out the order; Send fills, previews and sends it
     // Firstrade's spread form: leg 1 offers only Buy Open / Sell Close, leg 2 only Sell Open / Buy Close.
     // So to close: leg 1 = Sell Close the bought option, leg 2 = Buy Close the sold one.
     const CLOSE_SELS = { buy: 3, sell: 2 };
@@ -1590,47 +1590,49 @@
             const price = debit.toFixed(2);
             const c = { root: s.root, exp: s.exp, sd: s.sd, qty, short: s.K, long: l.K, price };
             const name = `CLOSE SPREAD at ${price} DEBIT${how}: BUY CLOSE ${c.short}${c.sd} / SELL CLOSE ${c.long}${c.sd}, ${c.qty}× ${c.root} exp ${c.exp}`;
-            legMsg('info', `Filling ${name}…`);
-            await orderForm(true);
-            await ensureSpreadForm();
-            // Buy Close / Sell Close on the spread form: Firstrade's code (BC / SC, as on the single-order form) or the text
-            const opt = (n, code, re) => {
-                const all = F$('#option_transactionType' + n + ' option').toArray();
-                const o = all.find(x => x.value.toUpperCase() === code) || all.find(x => re.test(x.textContent.replace(/\s+/g, ' ')));
-                if (!o) throw new Error(`the spread form's leg ${n - 1} has no ${code === 'BC' ? 'Buy Close' : 'Sell Close'}. Its choices: ` +
-                    (all.map(x => `${x.value}="${x.textContent.trim()}"`).join(', ') || 'none'));
-                return o.value;
-            };
-            c.txB = opt(CLOSE_SELS.buy, 'BC', /buy.*(close|cover)/i); c.txS = opt(CLOSE_SELS.sell, 'SC', /sell.*close/i);
-            const ns = [CLOSE_SELS.buy, CLOSE_SELS.sell], each = fn => ns.forEach(fn);
-            setVal('#option_transactionType' + CLOSE_SELS.buy, c.txB); setVal('#option_transactionType' + CLOSE_SELS.sell, c.txS);
-            each(n => setVal('#option_contracts' + n, String(c.qty), ['keyup', 'change']));
-            each(n => setVal('#option_underlyingsymbol' + n, c.root, ['keyup', 'change', 'blur', 'mouseout']));
-            const expIn = () => ns.every(n => hasOpt('#option_expdate' + n, c.exp));
-            try { await waitFor(expIn, 5000, 'exp dates'); }
-            catch (e) { if (FW().getExpDate) each(n => FW().getExpDate(String(n))); await waitFor(expIn, 12000, 'exp ' + c.exp); }
-            each(n => setVal('#option_expdate' + n, c.exp));
-            const K = { [CLOSE_SELS.buy]: strikeVal(c.short), [CLOSE_SELS.sell]: strikeVal(c.long) };
-            const kIn = () => ns.every(n => hasOpt('#option_strike' + n, K[n]));
-            try { await waitFor(kIn, 5000, 'strikes'); }
-            catch (e) { if (FW().getStrike) each(n => FW().getStrike(String(n))); await waitFor(kIn, 8000, 'strikes'); }
-            each(n => setVal('#option_strike' + n, K[n]));
-            each(n => pick(`#option_callputtype${n}_${c.sd === 'P' ? 'put' : 'call'}`));
-            await formSettled(6000);
-            for (const n of ns) if (F$('#option_strike' + n).val() !== K[n]) { await waitFor(() => hasOpt('#option_strike' + n, K[n]), 6000, 'strike ' + K[n]); setVal('#option_strike' + n, K[n]); }
-            const r = typeRadio('debit', '#limittype_C3');
-            if (!r) throw new Error('could not find "Net Debit" on the Firstrade spread form');
-            pick(r);
-            setVal('input[name="netprice_sp"]', c.price, ['keyup', 'change']);
-            await sleep(300);
-            checkCloseSpread(c);
             const stops = await openStops().catch(() => null), st = c.root === ROOT && c.exp === todayET() && stops ? stops[legKey(c.sd, c.short)] : 0;
             const warn = st ? '\n⚠ The sold leg still has a working stop: cancel it (C on Order Status), or Firstrade may reject this order.' : '';
-            // CS and CSM: filled (not sent); quantity + debit can be changed on the line under Positions, then Send
-            formMsg('ok', `✔ Filled (not sent): ${name}.` + warn);
+            // CS and CSM: nothing goes to the order page yet. Check quantity + debit on the line under Positions, then Send
+            formMsg('info', `Ready (nothing filled or sent yet): ${name}.` + warn);
             return csAsk(c, warn);
         } catch (e) { legMsg('err', sending ? `✖ Close spread NOT CONFIRMED: ${e.message}\nCheck Order Status before trying again.` : '✖ Close spread not sent: ' + e.message); log('close spread error', e); }
         finally { busy = false; setButtons(true); status(''); }
+    }
+    // fill the close-spread order on Firstrade's form (only once you click Send)
+    async function fillCloseSpread(c) {
+        await orderForm(true);
+        await ensureSpreadForm();
+        // Buy Close / Sell Close on the spread form: Firstrade's code (BC / SC, as on the single-order form) or the text
+        const opt = (n, code, re) => {
+            const all = F$('#option_transactionType' + n + ' option').toArray();
+            const o = all.find(x => x.value.toUpperCase() === code) || all.find(x => re.test(x.textContent.replace(/\s+/g, ' ')));
+            if (!o) throw new Error(`the spread form's leg ${n - 1} has no ${code === 'BC' ? 'Buy Close' : 'Sell Close'}. Its choices: ` +
+                (all.map(x => `${x.value}="${x.textContent.trim()}"`).join(', ') || 'none'));
+            return o.value;
+        };
+        c.txB = opt(CLOSE_SELS.buy, 'BC', /buy.*(close|cover)/i); c.txS = opt(CLOSE_SELS.sell, 'SC', /sell.*close/i);
+        const ns = [CLOSE_SELS.buy, CLOSE_SELS.sell], each = fn => ns.forEach(fn);
+        setVal('#option_transactionType' + CLOSE_SELS.buy, c.txB); setVal('#option_transactionType' + CLOSE_SELS.sell, c.txS);
+        each(n => setVal('#option_contracts' + n, String(c.qty), ['keyup', 'change']));
+        each(n => setVal('#option_underlyingsymbol' + n, c.root, ['keyup', 'change', 'blur', 'mouseout']));
+        const expIn = () => ns.every(n => hasOpt('#option_expdate' + n, c.exp));
+        try { await waitFor(expIn, 5000, 'exp dates'); }
+        catch (e) { if (FW().getExpDate) each(n => FW().getExpDate(String(n))); await waitFor(expIn, 12000, 'exp ' + c.exp); }
+        each(n => setVal('#option_expdate' + n, c.exp));
+        const K = { [CLOSE_SELS.buy]: strikeVal(c.short), [CLOSE_SELS.sell]: strikeVal(c.long) };
+        const kIn = () => ns.every(n => hasOpt('#option_strike' + n, K[n]));
+        try { await waitFor(kIn, 5000, 'strikes'); }
+        catch (e) { if (FW().getStrike) each(n => FW().getStrike(String(n))); await waitFor(kIn, 8000, 'strikes'); }
+        each(n => setVal('#option_strike' + n, K[n]));
+        each(n => pick(`#option_callputtype${n}_${c.sd === 'P' ? 'put' : 'call'}`));
+        await formSettled(6000);
+        for (const n of ns) if (F$('#option_strike' + n).val() !== K[n]) { await waitFor(() => hasOpt('#option_strike' + n, K[n]), 6000, 'strike ' + K[n]); setVal('#option_strike' + n, K[n]); }
+        const r = typeRadio('debit', '#limittype_C3');
+        if (!r) throw new Error('could not find "Net Debit" on the Firstrade spread form');
+        pick(r);
+        setVal('input[name="netprice_sp"]', c.price, ['keyup', 'change']);
+        await sleep(300);
+        checkCloseSpread(c);
     }
     const csName = c => `CLOSE SPREAD at ${c.price} DEBIT: BUY CLOSE ${c.short}${c.sd} / SELL CLOSE ${c.long}${c.sd}, ${c.qty}× ${c.root} exp ${c.exp}`;
     // preview + send the close-spread order that is on the form (all fields checked again first)
@@ -1664,11 +1666,8 @@
         let sending = false;
         busy = true; setButtons(false);
         try {
-            if (!frame || !frame.isConnected || F$('#opt_choice').val() !== 'SP') throw new Error('the order is no longer on the form — click CS again');
-            for (const n of [CLOSE_SELS.buy, CLOSE_SELS.sell]) if (F$('#option_contracts' + n).val() !== String(qty)) setVal('#option_contracts' + n, String(qty), ['keyup', 'change']);
-            if (fVal('input[name="netprice_sp"]') !== price) setVal('input[name="netprice_sp"]', price, ['keyup', 'change']);
-            await sleep(300);
-            checkCloseSpread(c);                         // the form still holds this spread, with your quantity and debit
+            legMsg('info', `Filling ${name}…`);
+            await fillCloseSpread(c);                    // fill + check every field, then Preview and Send
             sending = true;
             await sendCloseSpread(c, name, warn);
         } catch (e) { legMsg('err', sending ? `✖ Close spread NOT CONFIRMED: ${e.message}\nCheck Order Status before trying again.` : '✖ Close spread not sent: ' + e.message); log('close spread send error', e); }
