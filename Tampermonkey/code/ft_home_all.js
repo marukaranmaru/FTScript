@@ -22,7 +22,7 @@
 
     function main() {
     /* ================= SETTINGS ================= */
-    const BUILD = 38;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
+    const BUILD = 39;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
     const ROOT = 'SPXW';
     const DISTANCE = 50;        // short strike distance from SPX spot
     const WIDTH = 20;           // main spread width (long = short -/+ 20), changed with wide ▲▼
@@ -1538,8 +1538,45 @@
         const m = leg && p.raw.match(/^SPXW?\s+\S+\s+([\d.]+)\s+(Call|Put)/i);
         return m ? `<b class="fth-dist" data-k="${parseFloat(m[1])}" data-sd="${m[2][0].toUpperCase()}"></b>` : '';
     }
+    // OTM %: chance the sold leg expires out of the money. Volatility implied by its mid price (Black-Scholes, r = 0),
+    // time = until 4:00 pm ET today (0DTE); for a later expiry, until 4:00 pm that day.
+    const ncdf = x => { const t = 1 / (1 + 0.2316419 * Math.abs(x)), d = 0.3989423 * Math.exp(-x * x / 2);
+        const p = d * t * (0.3193815 + t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274)))); return x > 0 ? 1 - p : p; };
+    function bsPrice(S, K, T, v, put) {
+        const sd = v * Math.sqrt(T), d1 = (Math.log(S / K) + sd * sd / 2) / sd, d2 = d1 - sd;
+        return put ? K * ncdf(-d2) - S * ncdf(-d1) : S * ncdf(d1) - K * ncdf(d2);
+    }
+    function popCell(p, leg) {
+        const m = leg && p.raw.match(/^\S+\s+(\d\d)\/(\d\d)\/(\d{4})\s+([\d.]+)\s+(Call|Put)/i);
+        if (!m) return '';
+        const mid = (parseFloat(p.bid) + parseFloat(p.ask)) / 2;
+        return `<b class="fth-pop" data-k="${parseFloat(m[4])}" data-sd="${m[5][0].toUpperCase()}" data-mid="${isNaN(mid) ? '' : mid}" data-exp="${m[3]}-${m[1]}-${m[2]}"></b>`;
+    }
+    function updatePop(spot) {
+        const et = etNow();
+        $('#fth-pos .fth-pop').each(function () {
+            const K = Number(this.dataset.k), put = this.dataset.sd === 'P', mid = parseFloat(this.dataset.mid);
+            const [y, mo, d] = this.dataset.exp.split('-').map(Number);
+            const T = (new Date(y, mo - 1, d, 16, 0) - et) / 6e4 / (365 * 24 * 60);   // years to the close
+            let t = '—', title = 'market closed / expired';
+            if (spot > 1000 && T > 0 && mid > 0) {
+                let lo = 0.01, hi = 5;                     // implied volatility by bisection
+                const intr = Math.max(0, put ? K - spot : spot - K);
+                if (mid > intr) {
+                    for (let i = 0; i < 60; i++) { const v = (lo + hi) / 2; if (bsPrice(spot, K, T, v, put) > mid) hi = v; else lo = v; }
+                    const v = (lo + hi) / 2, sd = v * Math.sqrt(T), d2 = (Math.log(spot / K) - sd * sd / 2) / sd;
+                    const pr = put ? ncdf(d2) : ncdf(-d2);   // put OTM: S > K at expiry; call OTM: S < K
+                    t = (pr * 100).toFixed(pr > 0.995 ? 1 : 0) + '%';
+                    title = `implied vol ${(v * 100).toFixed(0)}%, mid ${mid.toFixed(2)}, ${Math.round(T * 365 * 24 * 60)} min left`;
+                    $(this).css('color', pr >= 0.9 ? '#1b5e20' : pr >= 0.75 ? '#e65100' : '#b71c1c');
+                } else { t = '<1%'; title = 'priced at or below its in-the-money value'; $(this).css('color', '#b71c1c'); }
+            }
+            $(this).text(t).attr('title', title);
+        });
+    }
     function updateDist() {
         const spot = curSpot;
+        updatePop(spot);
         $('#fth-pos .fth-dist').each(function () {
             if (!(spot > 1000)) return void $(this).text('…');
             const K = Number(this.dataset.k), away = this.dataset.sd === 'P' ? spot - K : K - spot, isItm = away <= 0;
@@ -1569,9 +1606,9 @@
                            btn('cs', 'CS', 'Close Spread: fills an order closing both legs of this spread at a 0.05 debit, then lets you change quantity / debit and Send') +
                            btn('csm', 'CSM', 'Close Spread at the market price: fills an order closing both legs, debit = sold leg ask - bought leg bid + 0.10, then lets you change quantity / debit and Send')
                          : qn(p) > 0 && /^\S+\s+\d\d\/\d\d\/\d{4}\s+[\d.]+\s+(Call|Put)/i.test(p.raw)
-                         ? `<button class="fth-legf" data-send="sell" data-sym="${esc(p.raw)}" data-qty="${qn(p)}" data-bid="${esc(p.bid)}" title="Asks for quantity and limit price, then SENDS a Sell Close LIMIT order for this bought leg">Sell</button>` : '') + '</td></tr>';
+                         ? `<button class="fth-legf" data-send="sell" data-sym="${esc(p.raw)}" data-qty="${qn(p)}" data-bid="${esc(p.bid)}" title="Asks for quantity and limit price, then SENDS a Sell Close LIMIT order for this bought leg">Sell</button>` : '') + '</td>' + `<td class="r">${popCell(p, leg)}</td></tr>`;
             }));
-            html = `<table><thead><tr>${['Symbol', 'Qty', 'Cost', 'Bid', 'Ask', 'Away', 'P/L', '✓', 'Action'].map((h, i) => `<th${i > 0 && i < 7 ? ' class="r"' : i === 7 ? ' class="c" title="Tick one bought leg to close with CS / CSM"' : ''}>${h}</th>`).join('')}</tr></thead><tbody>${html}</tbody></table>`;
+            html = `<table><thead><tr>${['Symbol', 'Qty', 'Cost', 'Bid', 'Ask', 'Away', 'P/L', '✓', 'Action', 'OTM %'].map((h, i) => `<th${i > 0 && i < 7 ? ' class="r"' : i === 7 ? ' class="c" title="Tick one bought leg to close with CS / CSM"' : i === 9 ? ' class="r" title="Estimated chance the sold leg expires out of the money (SPX stays on the safe side of the strike), from the volatility implied by its mid price and the time left to the 4 pm close"' : ''}>${h}</th>`).join('')}</tr></thead><tbody>${html}</tbody></table>`;
         }
         setList('#fth-pos', html);
         updateDist();
