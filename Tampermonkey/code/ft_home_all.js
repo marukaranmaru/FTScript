@@ -22,7 +22,7 @@
 
     function main() {
     /* ================= SETTINGS ================= */
-    const BUILD = 27;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
+    const BUILD = 28;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
     const ROOT = 'SPXW';
     const DISTANCE = 50;        // short strike distance from SPX spot
     const WIDTH = 20;           // main spread width (long = short -/+ 20), changed with wide ▲▼
@@ -1514,8 +1514,8 @@
                     `<td class="c">${qn(p) > 0 ? `<input type="checkbox" class="fth-pick" data-sym="${esc(p.raw)}"${picked.has(p.raw) ? ' checked' : ''} title="Tick this bought leg, then CS / CSM on a sold leg closes the two together">` : ''}</td><td>` +
                     (leg ? btn(1, 'SL $' + Number(STOP_PRICE), `SENDS a Buy Close STOP ${STOP_PRICE} for this sold leg, in one click`, true) +
                            btn('ask', 'SL?', 'Asks for the stop price, then SENDS a Buy Close STOP for this sold leg') +
-                           btn('cs', 'CS', 'Close Spread: fills an order closing both legs of this spread at a 0.05 debit (not sent)') +
-                           btn('csm', 'CSM', 'Close Spread now: closes both legs of this spread and SENDS the order in one click. Debit = sold leg ask - bought leg bid + 0.10', true)
+                           btn('cs', 'CS', 'Close Spread: fills an order closing both legs of this spread at a 0.05 debit, then lets you change quantity / debit and Send') +
+                           btn('csm', 'CSM', 'Close Spread at the market price: fills an order closing both legs, debit = sold leg ask - bought leg bid + 0.10, then lets you change quantity / debit and Send', true)
                          : qn(p) > 0 && /^\S+\s+\d\d\/\d\d\/\d{4}\s+[\d.]+\s+(Call|Put)/i.test(p.raw)
                          ? `<button class="fth-legf" data-send="sell" data-sym="${esc(p.raw)}" data-qty="${qn(p)}" data-bid="${esc(p.bid)}" title="Asks for quantity and limit price, then SENDS a Sell Close LIMIT order for this bought leg">Sell</button>` : '') + '</td></tr>';
             }));
@@ -1530,8 +1530,8 @@
         $('#fth-legmsg').show().text(msg).css('color', { ok: '#1b5e20', err: '#b71c1c' }[kind] || '#1565c0');
     }
     // F / P on a sold leg: Buy Close STOP for that leg, on a fresh order form in the frame. F = fill only, P = fill and SEND.
-    // CS: fill an order that closes both legs of the spread at a CS_DEBIT net debit, not sent.
-    // CSM: the same at (sold leg ask - bought leg bid + CSM_EXTRA), and SEND it.
+    // CS: fill an order that closes both legs of the spread at a CS_DEBIT net debit. CSM: the same at
+    // (sold leg ask - bought leg bid + CSM_EXTRA). Either way you can change quantity / debit, then Send.
     const CS_DEBIT = 0.05, CSM_EXTRA = 0.10;
     // Firstrade's spread form: leg 1 offers only Buy Open / Sell Close, leg 2 only Sell Open / Buy Close.
     // So to close: leg 1 = Sell Close the bought option, leg 2 = Buy Close the sold one.
@@ -1626,25 +1626,53 @@
             checkCloseSpread(c);
             const stops = await openStops().catch(() => null), st = c.root === ROOT && c.exp === todayET() && stops ? stops[legKey(c.sd, c.short)] : 0;
             const warn = st ? '\n⚠ The sold leg still has a working stop: cancel it (C on Order Status), or Firstrade may reject this order.' : '';
-            if (!send) return legMsg('ok', `✔ Filled (not sent): ${name}.\nAll fields checked. Preview and send it yourself in the Order Form panel.` + warn);
-            legMsg('info', `Previewing ${name}…`);
-            await ensureFormQuotes(c.sd);
-            checkCloseSpread(c);
-            await openPreview(c.sd);
-            checkCloseSpread(c);
-            const btn = findSend();
-            if (!btn) throw new Error('no Send Order button on the preview');
-            legMsg('info', `Sending ${name}…`);
-            sending = true;
-            btn.click();
-            const res = await waitFor(() => { const e = spErr(); if (e) return { e };
-                if (spDone() || F$('.submittedonly1').is(':visible') || F$('#optionorder_submitted_content').is(':visible')) return { ok: 1 }; },
-                15000, 'order confirmation');
-            if (res.e) throw new Error('Firstrade rejected it: ' + res.e + warn);
-            legMsg('ok', `✔ ORDER SENT: ${name}. Check Order Status for the fill.` + warn);
-            loadPositions(true);
+            // CS and CSM: filled (not sent); quantity + debit can be changed on the line under Positions, then Send
+            formMsg('ok', `✔ Filled (not sent): ${name}.` + warn);
+            return csAsk(c, warn);
         } catch (e) { legMsg('err', sending ? `✖ Close spread NOT CONFIRMED: ${e.message}\nCheck Order Status before trying again.` : '✖ Close spread not sent: ' + e.message); log('close spread error', e); }
         finally { busy = false; setButtons(true); status(''); }
+    }
+    const csName = c => `CLOSE SPREAD at ${c.price} DEBIT: BUY CLOSE ${c.short}${c.sd} / SELL CLOSE ${c.long}${c.sd}, ${c.qty}× ${c.root} exp ${c.exp}`;
+    // preview + send the close-spread order that is on the form (all fields checked again first)
+    async function sendCloseSpread(c, name, warn) {
+        legMsg('info', `Previewing ${name}…`);
+        await ensureFormQuotes(c.sd);
+        checkCloseSpread(c);
+        await openPreview(c.sd);
+        checkCloseSpread(c);
+        const btn = findSend();
+        if (!btn) throw new Error('no Send Order button on the preview');
+        legMsg('info', `Sending ${name}…`);
+        btn.click();
+        const res = await waitFor(() => { const e = spErr(); if (e) return { e };
+            if (spDone() || F$('.submittedonly1').is(':visible') || F$('#optionorder_submitted_content').is(':visible')) return { ok: 1 }; },
+            15000, 'order confirmation');
+        if (res.e) throw new Error('Firstrade rejected it: ' + res.e + warn);
+        legMsg('ok', `✔ ORDER SENT: ${name}. Check Order Status for the fill.` + warn);
+        loadPositions(true);
+    }
+    // CS line under Positions: quantity + debit (editable) and Send
+    function csAsk(c, warn) {
+        $('#fth-legmsg').hide();
+        $('#fth-slask').data({ mode: 'cs', c, warn, max: c.qty }).html(`<b>Close spread</b> ${c.short}${c.sd} / ${c.long}${c.sd} ${esc(c.root)}: &nbsp;qty <input class="q" type="number" min="1" max="${c.qty}" step="1" value="${c.qty}"> ` +
+            `debit $ <input class="p" type="number" min="0.05" step="0.05" value="${c.price}"> <button type="button" class="s send">Send</button> <button type="button" class="x">✕</button>` +
+            (warn ? `<div style="color:#e65100">${esc(warn.trim())}</div>` : '')).show().find('.p').trigger('focus').trigger('select');
+    }
+    async function csSend(c0, qty, price, warn) {
+        if (busy || autoBusy || loop || cancelling || marketing) return legMsg('err', '✖ Another order is in progress — try again when it finishes.');
+        const c = { ...c0, qty, price }, name = csName(c);
+        let sending = false;
+        busy = true; setButtons(false);
+        try {
+            if (!frame || !frame.isConnected || F$('#opt_choice').val() !== 'SP') throw new Error('the order is no longer on the form — click CS again');
+            for (const n of [CLOSE_SELS.buy, CLOSE_SELS.sell]) if (F$('#option_contracts' + n).val() !== String(qty)) setVal('#option_contracts' + n, String(qty), ['keyup', 'change']);
+            if (fVal('input[name="netprice_sp"]') !== price) setVal('input[name="netprice_sp"]', price, ['keyup', 'change']);
+            await sleep(300);
+            checkCloseSpread(c);                         // the form still holds this spread, with your quantity and debit
+            sending = true;
+            await sendCloseSpread(c, name, warn);
+        } catch (e) { legMsg('err', sending ? `✖ Close spread NOT CONFIRMED: ${e.message}\nCheck Order Status before trying again.` : '✖ Close spread not sent: ' + e.message); log('close spread send error', e); }
+        finally { busy = false; setButtons(true); }
     }
     // SL?: ask at what price to close the sold leg, then fill the stop and SEND it (Send button or Enter)
     function slAsk(d) {
@@ -1693,6 +1721,11 @@
         if (!(Number.isInteger(q) && q >= 1 && q <= max)) return legMsg('err', `✖ Quantity must be a whole number from 1 to ${max}.`);
         if (!(p > 0 && Math.abs(p * 100 - Math.round(p * 100)) < 1e-6)) return legMsg('err', '✖ Enter a price like 1.00.');
         $a.hide();
+        if ($a.data('mode') === 'cs') {
+            const c = $a.data('c');
+            if (p >= Math.abs(c.short - c.long)) return legMsg('err', `✖ A ${p.toFixed(2)} debit is not below the spread width (${Math.abs(c.short - c.long)}).`);
+            $a.hide(); return csSend(c, q, p.toFixed(2), $a.data('warn'));
+        }
         if ($a.data('mode') === 'sell') return sellLong($a.data('sym'), q, p.toFixed(2));
         legOrder($a.data('sym'), q, true, p.toFixed(2));
     }
