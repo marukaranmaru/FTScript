@@ -22,11 +22,11 @@
 
     function main() {
     /* ================= SETTINGS ================= */
-    const BUILD = 31;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
+    const BUILD = 32;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
     const ROOT = 'SPXW';
     const DISTANCE = 50;        // short strike distance from SPX spot
     const WIDTH = 20;           // main spread width (long = short -/+ 20), changed with wide ▲▼
-    const WIDTH2 = 10;          // second, narrower spread shown under each side
+    let WIDTH2 = (() => { const v = Number(localStorage.getItem('fthWidth')); return [5, 10, 15, 20, 25].includes(v) ? v : 10; })();   // spread width: the Width dropdown on Place Order (5-25, remembered)
     const AUTO_PLACE_AWAY = 3;  // Auto place: go this many strikes (x STEP points) farther out than the zero-credit strike
     const SHOW_MAIN = false;    // false = 10w only: the 20w PUT/CALL rows are hidden and Max Contracts is sized on 10w.
                                 // Set to true to bring the 20w rows back.
@@ -248,7 +248,7 @@
 
     /* ---------- strikes ---------- */
     function calc(side, spot, w = width) {
-        const key = side + (w === WIDTH2 && WIDTH2 !== width ? '2' : '');
+        const key = side + (w === WIDTH2 && (!SHOW_MAIN || WIDTH2 !== width) ? '2' : '');
         if (side === 'P') { const short = fixedK[key] ?? autoK[key] ?? Math.floor((spot - DISTANCE) / STEP) * STEP; return { short, long: short - w }; }
         const short = fixedK[key] ?? autoK[key] ?? Math.ceil((spot + DISTANCE) / STEP) * STEP; return { short, long: short + w };
     }
@@ -1023,7 +1023,7 @@
     function qtyMax() {
         if (isNaN(cash)) return MAX_QTY;
         const { W, baseAllowed } = limits();
-        return Math.max(1, baseAllowed * W / Math.min(width, WIDTH2));
+        return Math.max(1, baseAllowed * W / (SHOW_MAIN ? Math.min(width, WIDTH2) : WIDTH2));
     }
     function qtyOptions(n) {
         const cur = parseInt($('#fth-qty').val(), 10) || DEFAULT_QTY;
@@ -1129,7 +1129,9 @@
             #fth-dock #fth-panel>:not(.fth-hd):not(style){margin-left:10px;margin-right:10px;max-width:600px}
             #fth-dock #fth-panel>#fth-plan{margin-top:6px}
             #fth-dock #fth-panel .fth-sep{margin:5px 0}
+            #fth-dock #fth-panel .fth-reset{display:none}   /* reset: not needed any more */
             #fth-dock #fth-panel .fth-mode{margin-left:10px;font:700 12px sans-serif;cursor:pointer;user-select:none}
+            #fth-dock #fth-panel #fth-wsel{margin-left:3px;font:700 12px sans-serif;padding:0 2px;border:1px solid #90a4ae;border-radius:3px}
             #fth-dock #fth-panel .fth-mode input{margin:0 2px 0 0;vertical-align:-2px}
             #fth-dock #fth-panel .fth-cash{padding:3px 8px;line-height:17px}
             /* Max Contracts box: a small grid, every number in its own column */
@@ -1183,7 +1185,7 @@
         $('#fth-omsg').on('click', '.x', () => {        // close the line; a waiting "Sure?" is called off too
             $('#fth-omsg').hide();
             cancelArm = { id: null, at: 0 }; marketArm = { id: null, at: 0 };
-            $('#fth-orders .fth-order-c.armed').removeClass('armed').text('C'); $('#fth-orders .fth-order-m.armed').removeClass('armed').text('M');
+            $('#fth-orders .fth-order-c.armed').removeClass('armed').text('Cancel'); $('#fth-orders .fth-order-m.armed').removeClass('armed').text('Mkt');
             if (editArm) editDisarm();
         });
         $('#fth-slask').on('click', '.s', slFill).on('click', '.x', () => $('#fth-slask').hide()).on('keydown', '.p, .q', e => { if (e.key === 'Enter') slFill(); });
@@ -1271,13 +1273,13 @@
     let cancelArm = { id: null, at: 0 }, cancelling = null;
     const cancelArmed = id => cancelArm.id === id && Date.now() - cancelArm.at < CANCEL_ARM_MS;
     const cancelBtn = (id, what) => cancelling === id ? 'cancelling…' :
-        `<button type="button" class="fth-order-c${cancelArmed(id) ? ' armed' : ''}" data-id="${esc(id)}" data-what="${esc(what)}" title="Cancel this order (click twice)">${cancelArmed(id) ? 'Sure?' : 'C'}</button>`;
+        `<button type="button" class="fth-order-c${cancelArmed(id) ? ' armed' : ''}" data-id="${esc(id)}" data-what="${esc(what)}" title="Cancel this order (click twice)">${cancelArmed(id) ? 'Sure?' : 'Cancel'}</button>`;
     function orderMsg(kind, msg) { formMsg(kind, msg); $('#fth-omsg').show().html(`<span class="t">${esc(msg)}</span> <button type="button" class="x" title="Close this line">✕</button>`).css('color', { ok: '#1b5e20', err: '#b71c1c', warn: '#e65100' }[kind] || '#1565c0'); }
     function cancelClick(id, what) {
         if (cancelling) return orderMsg('warn', 'One cancel at a time — wait for the other one to finish.');
         if (!cancelArmed(id)) {
             cancelArm = { id, at: Date.now() };
-            $('#fth-orders .fth-order-c').each(function () { const on = this.dataset.id === id; $(this).toggleClass('armed', on).text(on ? 'Sure?' : 'C'); });
+            $('#fth-orders .fth-order-c').each(function () { const on = this.dataset.id === id; $(this).toggleClass('armed', on).text(on ? 'Sure?' : 'Cancel'); });
             return orderMsg('warn', `Cancel ${what}? Click Sure? within ${CANCEL_ARM_MS / 1000} s.`);
         }
         cancelArm = { id: null, at: 0 };
@@ -1341,11 +1343,11 @@
     let marketArm = { id: null, at: 0 }, marketing = null;
     const marketArmed = id => marketArm.id === id && Date.now() - marketArm.at < CANCEL_ARM_MS;
     const marketBtn = (id, what) => cancelling || marketing ? '' :
-        ` <button type="button" class="fth-order-m${marketArmed(id) ? ' armed' : ''}" data-id="${esc(id)}" data-what="${esc(what)}" title="Cancel this order and place it again at MARKET (click twice)">${marketArmed(id) ? 'Sure?' : 'M'}</button>`;
+        ` <button type="button" class="fth-order-m${marketArmed(id) ? ' armed' : ''}" data-id="${esc(id)}" data-what="${esc(what)}" title="Cancel this order and place it again at MARKET (click twice)">${marketArmed(id) ? 'Sure?' : 'Mkt'}</button>`;
     const canReplace = td => { const tx = cellLines(td[1]).filter(Boolean); return tx.length === 1 && /^(buy|sell)\s+(to\s+)?close/i.test(tx[0]); };
     const typeOf = td => { const t = txt(td[4]); return /stop.*limit|trail/i.test(t) ? '' : /stop/i.test(t) ? 'stop' : /market/i.test(t) ? 'market' : /limit/i.test(t) ? 'limit' : ''; };
     const editBtn = (id, what, td) => cancelling || marketing ? '' :
-        ` <button type="button" class="fth-order-e" data-id="${esc(id)}" data-what="${esc(what)}" data-qty="${esc(cellLines(td[2])[0] || '')}" data-type="${typeOf(td)}" data-price="${esc((txt(td[5]).match(/\d+\.?\d*/) || [''])[0])}" title="Edit quantity, type or price">E</button>`;
+        ` <button type="button" class="fth-order-e" data-id="${esc(id)}" data-what="${esc(what)}" data-qty="${esc(cellLines(td[2])[0] || '')}" data-type="${typeOf(td)}" data-price="${esc((txt(td[5]).match(/\d+\.?\d*/) || [''])[0])}" title="Edit quantity, type or price">Edit</button>`;
     // the edit line under the orders (outside the table, so the refresh doesn't wipe what you type)
     let editArm = null;
     function editOpen(d) {
@@ -1377,7 +1379,7 @@
         if (busy || autoBusy || loop) return orderMsg('err', '✖ Another order is in progress — try again when it finishes.');
         if (!marketArmed(id)) {
             marketArm = { id, at: Date.now() };
-            $('#fth-orders .fth-order-m').each(function () { const on = this.dataset.id === id; $(this).toggleClass('armed', on).text(on ? 'Sure?' : 'M'); });
+            $('#fth-orders .fth-order-m').each(function () { const on = this.dataset.id === id; $(this).toggleClass('armed', on).text(on ? 'Sure?' : 'Mkt'); });
             return orderMsg('warn', `Cancel ${what} and place it at MARKET? Click Sure? within ${CANCEL_ARM_MS / 1000} s.`);
         }
         marketArm = { id: null, at: 0 };
@@ -2151,7 +2153,8 @@
         <div style="white-space:nowrap">Contracts <span class="fth-combo"><input id="fth-qty" value="${DEFAULT_QTY}"><select id="fth-qtysel" title="pick contracts">${
                  qtyOptions(MAX_QTY)}</select></span>
              &nbsp;<span id="fth-crlbl">Credit</span> <input id="fth-credit" value="${DEFAULT_CREDIT}" style="width:42px"><span class="fth-ud"><button class="fth-carr" data-d="1" title="+0.05">▲</button><button class="fth-carr" data-d="-1" title="-0.05">▼</button></span>
-             <label class="fth-mode" title="Ticked: Open a new spread (credit). Unticked: Close the spread at the strikes shown (debit)"><input type="checkbox" id="fth-mode" checked> <span id="fth-modelbl" style="color:#1b5e20">Open</span></label></div>
+             <label class="fth-mode" title="Ticked: Open a new spread (credit). Unticked: Close the spread at the strikes shown (debit)"><input type="checkbox" id="fth-mode" checked> <span id="fth-modelbl" style="color:#1b5e20">Open</span></label>
+             <label class="fth-mode" title="Spread width: the strikes, quotes, Max Contracts and orders all use it">Width <select id="fth-wsel">${[5, 10, 15, 20, 25].map(v => `<option value="${v}"${v === WIDTH2 ? ' selected' : ''}>${v}</option>`).join('')}</select></label></div>
         <div class="fth-sep"></div>
         <div class="fth-side fth-pbox" data-x="P">
           <div class="fth-tall"><button class="fth-arr" data-side="P" data-d="-${STEP}" title="strikes -${STEP}">▲</button><button class="fth-arr" data-side="P" data-d="${STEP}" title="strikes +${STEP}">▼</button></div>
@@ -2162,7 +2165,7 @@
                  <button class="fth-fill" data-side="P" data-w="main" title="F: fill the Firstrade form only (no Preview)" style="margin-left:auto;padding:4px 7px;border-radius:4px;border:1px solid #c62828;background:#fff;color:#c62828;font:700 12px sans-serif;cursor:pointer">F</button><button id="fth-put" class="fth-ok" title="OK: fill the form and open Preview" style="background:#c62828">OK</button><button class="fth-place" data-side="P" data-w="main" title="P: fill, Preview and SEND this order in one click" style="margin-left:4px;padding:4px 7px;border-radius:4px;border:0;background:#7f0000;color:#fff;font:700 12px sans-serif;cursor:pointer">P</button><button class="fth-loop" data-side="P" data-w="main" title="Loop: Preview → you Send → if filled, next order; if pending, stop">↻</button></div>
             <div id="fth-pq" class="fth-q fth-main"></div>
             <div class="fth-rowsep fth-main"></div>
-            <div class="fth-row"><b class="fth-w" style="color:#c62828">${WIDTH2}w</b> <span id="fth-pk2">sell <select id="fth-psel2" class="fth-sel"></select> / buy <b id="fth-pl2" style="color:#c62828"></b> <span id="fth-pa2" style="color:#777;font-size:11px"></span></span>
+            <div class="fth-row"><b class="fth-w w2" style="color:#c62828">${WIDTH2}w</b> <span id="fth-pk2">sell <select id="fth-psel2" class="fth-sel"></select> / buy <b id="fth-pl2" style="color:#c62828"></b> <span id="fth-pa2" style="color:#777;font-size:11px"></span></span>
                  <button class="fth-fill" data-side="P" data-w="2" title="F: fill the Firstrade form only (no Preview)" style="margin-left:auto;padding:4px 7px;border-radius:4px;border:1px solid #c62828;background:#fff;color:#c62828;font:700 12px sans-serif;cursor:pointer">F</button><button id="fth-put2" class="fth-ok" title="OK: fill the form and open Preview" style="background:#c62828">OK</button><button class="fth-place" data-side="P" data-w="2" title="P: fill, Preview and SEND this order in one click" style="margin-left:4px;padding:4px 7px;border-radius:4px;border:0;background:#7f0000;color:#fff;font:700 12px sans-serif;cursor:pointer">P</button><button class="fth-loop" data-side="P" data-w="2" title="Loop: Preview → you Send → if filled, next order; if pending, stop">↻</button><button class="fth-auto" data-side="P" title="Auto place: find the strike where the put spread credit is 0, go ${AUTO_PLACE_AWAY} strikes farther out, fill, Preview and SEND the order (one click)" style="margin-left:4px;padding:4px 6px;border-radius:4px;border:1px solid #c62828;background:#fff;color:#c62828;font:700 11px sans-serif;cursor:pointer">Auto</button></div>
             <div id="fth-pq2" class="fth-q"></div>
           </div>
@@ -2177,7 +2180,7 @@
                  <button class="fth-fill" data-side="C" data-w="main" title="F: fill the Firstrade form only (no Preview)" style="margin-left:auto;padding:4px 7px;border-radius:4px;border:1px solid #2e7d32;background:#fff;color:#2e7d32;font:700 12px sans-serif;cursor:pointer">F</button><button id="fth-call" class="fth-ok" title="OK: fill the form and open Preview" style="background:#2e7d32">OK</button><button class="fth-place" data-side="C" data-w="main" title="P: fill, Preview and SEND this order in one click" style="margin-left:4px;padding:4px 7px;border-radius:4px;border:0;background:#1b5e20;color:#fff;font:700 12px sans-serif;cursor:pointer">P</button><button class="fth-loop" data-side="C" data-w="main" title="Loop: Preview → you Send → if filled, next order; if pending, stop">↻</button></div>
             <div id="fth-cq" class="fth-q fth-main"></div>
             <div class="fth-rowsep fth-main"></div>
-            <div class="fth-row"><b class="fth-w" style="color:#2e7d32">${WIDTH2}w</b> <span id="fth-ck2">sell <select id="fth-csel2" class="fth-sel"></select> / buy <b id="fth-cl2" style="color:#2e7d32"></b> <span id="fth-ca2" style="color:#777;font-size:11px"></span></span>
+            <div class="fth-row"><b class="fth-w w2" style="color:#2e7d32">${WIDTH2}w</b> <span id="fth-ck2">sell <select id="fth-csel2" class="fth-sel"></select> / buy <b id="fth-cl2" style="color:#2e7d32"></b> <span id="fth-ca2" style="color:#777;font-size:11px"></span></span>
                  <button class="fth-fill" data-side="C" data-w="2" title="F: fill the Firstrade form only (no Preview)" style="margin-left:auto;padding:4px 7px;border-radius:4px;border:1px solid #2e7d32;background:#fff;color:#2e7d32;font:700 12px sans-serif;cursor:pointer">F</button><button id="fth-call2" class="fth-ok" title="OK: fill the form and open Preview" style="background:#2e7d32">OK</button><button class="fth-place" data-side="C" data-w="2" title="P: fill, Preview and SEND this order in one click" style="margin-left:4px;padding:4px 7px;border-radius:4px;border:0;background:#1b5e20;color:#fff;font:700 12px sans-serif;cursor:pointer">P</button><button class="fth-loop" data-side="C" data-w="2" title="Loop: Preview → you Send → if filled, next order; if pending, stop">↻</button><button class="fth-auto" data-side="C" title="Auto place: find the strike where the call spread credit is 0, go ${AUTO_PLACE_AWAY} strikes farther out, fill, Preview and SEND the order (one click)" style="margin-left:4px;padding:4px 6px;border-radius:4px;border:1px solid #2e7d32;background:#fff;color:#2e7d32;font:700 11px sans-serif;cursor:pointer">Auto</button></div>
             <div id="fth-cq2" class="fth-q"></div>
           </div>
@@ -2205,6 +2208,13 @@
         $('#fth-panel').on('click', '.fth-fill', async function () { if (busy || autoBusy || loop) return; await fill($(this).data('side'), $(this).data('w') === 'main' ? width : WIDTH2); if (lastFill) openFormPanel(); });
         $('#fth-panel').on('click', '.fth-loop', function () { loopClick(this); });
         $('#fth-panel').on('click', '.fth-auto', function () { autoPlace($(this).data('side')); });
+        $('#fth-panel').on('change', '#fth-wsel', function () {      // new spread width: everything follows
+            const v = Number(this.value); if (![5, 10, 15, 20, 25].includes(v) || v === WIDTH2) return;
+            WIDTH2 = v; localStorage.setItem('fthWidth', String(v)); lastFill = null;
+            $('#fth-panel .fth-w.w2').text(v + 'w');
+            recompute(); plan(); setTimeout(syncQtyList, 0); requote(); autoScan();
+            status(`Spread width is now ${v} points.`, 'info');
+        });
         $('#fth-panel').on('change', '#fth-mode', function () { setPoMode(!this.checked); });
         $('#fth-panel').on('click', '.fth-place', function () { placeNow($(this).data('side'), $(this).data('w') === 2 || $(this).data('w') === '2' ? WIDTH2 : width); });
         // PUT / CALL tiles: open one, the other closes. PUT is open when the page loads.
