@@ -22,7 +22,7 @@
 
     function main() {
     /* ================= SETTINGS ================= */
-    const BUILD = 49;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
+    const BUILD = 50;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
     const ROOT = 'SPXW';
     const DISTANCE = 50;        // short strike distance from SPX spot
     const WIDTH = 20;           // main spread width (long = short -/+ 20), changed with wide ▲▼
@@ -35,6 +35,8 @@
     const DEFAULT_CREDIT = '0.05';
     const MAX_QTY = 5;          // contracts cap used only until the cash balance is read; after that the cap = 10w Max Contracts
     const LOOP_FILL_WAIT_S = 15;  // ↻ loop: seconds to wait for a fill before treating the order as pending
+    const FAST_FILL_WAIT_S = 3;   // FBS / RP: seconds an order may sit open before it counts as pending (then cancel + new order)
+    const RP_MAX_REPLACE = 30;    // RP: stop after this many pending→cancel→re-send in a row without a fill
     const LOOP_MAX = 20;          // ↻ loop: hard cap on orders per run
     const LOOP_SEND_WAIT_S = 180; // ↻ loop: how long to wait for you to click Send Order on each preview
     const STOP_PRICE = '1.00';  // stop price for the Buy Close stop on every sold leg
@@ -54,6 +56,7 @@
     /* ---------- Firstrade Options page in a frame (off-screen until you need to see it) ---------- */
     const FRAME_IDLE_MS = 5 * 60 * 1000;    // close an unused order frame after this long
     let frame = null, frameUsed = 0, formShown = false;
+    let fastRun = false;                    // FBS / RP running: shorter pauses between orders
     const FW = () => frame && frame.isConnected ? frame.contentWindow : {};
     const F$ = (...a) => { const jq = FW().jQuery; if (!jq) throw new Error('Firstrade order form not loaded'); return jq(...a); };
     function showForm(on) {
@@ -157,9 +160,9 @@
     let width = WIDTH;              // current spread width, changed with the Width ▲▼ arrows
     const MAX_WIDTH = 50;
 
-    async function waitFor(fn, ms = 8000, label = '') {
+    async function waitFor(fn, ms = 8000, label = '', poll = 150) {
         const t = Date.now();
-        while (Date.now() - t < ms) { try { const v = fn(); if (v) return v; } catch (e) {} await sleep(150); }
+        while (Date.now() - t < ms) { try { const v = fn(); if (v) return v; } catch (e) {} await sleep(poll); }
         throw new Error('timeout waiting for ' + label);
     }
     const etNow = () => new Date(new Date().toLocaleString('en-US', { timeZone: 'America/New_York' }));
@@ -359,9 +362,9 @@
             status('Back to a fresh order form…');
             log('order form not editable (preview/confirmation step) — reloading the order page');
             FW().headerChange('/cgi-bin/option_order');
-            await sleep(800);
-            await waitFor(() => F$('#opt_choice').is(':visible') && !F$('#sp_preview').is(':visible') && !F$('.previewonly1').is(':visible'), 10000, 'a fresh order form');
-            await sleep(500);
+            await sleep(fastRun ? 250 : 800);
+            await waitFor(() => F$('#opt_choice').is(':visible') && !F$('#sp_preview').is(':visible') && !F$('.previewonly1').is(':visible'), 10000, 'a fresh order form', fastRun ? 50 : 150);
+            await sleep(fastRun ? 150 : 500);
         }
         if (F$('#opt_choice').val() === 'SP' && !ready()) {      // Spread already picked but no form: pick another strategy, then Spread
             const other = F$('#opt_choice option').filter((i, o) => o.value && o.value !== 'SP').first().val();
@@ -811,21 +814,21 @@
             return { id: tr.id, syms: cellLines(td[3]).join(' | ').toUpperCase(), status: cell ? txt(cell) : '' };
         });
     }
-    async function waitOutcome(before, k, side) {     // find the new order and wait for it to fill
+    async function waitOutcome(before, k, side, waitS = LOOP_FILL_WAIT_S, pollMs = 1000) {     // find the new order and wait for it to fill
         const cp = side === 'P' ? 'PUT' : 'CALL';
         const mine = o => !before.has(o.id) && o.syms.includes(k.short.toFixed(2) + ' ' + cp) && o.syms.includes(k.long.toFixed(2) + ' ' + cp);
         let seen = null; const t0 = Date.now();
-        while (Date.now() - t0 < (LOOP_FILL_WAIT_S + 10) * 1000) {
+        while (Date.now() - t0 < (waitS + 10) * 1000) {
             const list = await spreadOrders().catch(() => null);
             const o = list && list.find(mine);
             if (o) {
                 seen = seen || Date.now();
                 if (/cancel|reject|expire/i.test(o.status)) return { state: 'dead', o };
                 if (/bought|sold|filled/i.test(o.status) && !/partial/i.test(o.status)) return { state: 'filled', o };
-                if (Date.now() - seen > LOOP_FILL_WAIT_S * 1000) return { state: 'pending', o };
+                if (Date.now() - seen > waitS * 1000) return { state: 'pending', o };
             }
             if (loop && loop.stop) return { state: 'stopped', o };
-            await sleep(1000);
+            await sleep(pollMs);
         }
         return { state: seen ? 'pending' : 'unknown' };
     }
@@ -1326,7 +1329,7 @@
         td.querySelectorAll('.can, .edi2').forEach(x => x.remove());
         return txt(td);
     }
-    async function cancelOrder(id, what) {
+    async function cancelOrder(id, what, fast = false) {
         cancelling = id;
         let sent = false;
         $('#fth-orders .fth-order-c').each(function () { if (this.dataset.id === id) $(this).prop('disabled', true).text('…'); });
@@ -1339,14 +1342,14 @@
             document.body.appendChild(fr);
             cancelFrame = fr; openFormPanel();
             const d = () => fr.contentWindow.document;
-            await waitFor(() => d().getElementById(id), 15000, 'that order on Order Status');
-            await sleep(500);                                        // let Firstrade attach its click handlers
+            await waitFor(() => d().getElementById(id), 15000, 'that order on Order Status', fast ? 50 : 150);
+            await sleep(fast ? 150 : 500);                           // let Firstrade attach its click handlers
             const row = d().getElementById(id);
             if (row) fr.contentWindow.scrollTo(0, row.getBoundingClientRect().top + fr.contentWindow.scrollY - 60);
             const link = row && row.querySelector('.can');
             if (!link) throw new Error('Firstrade shows no Cancel for this order (already filled or cancelled?)');
             link.click();
-            const ask = await waitFor(() => d().getElementById('confirm_tr'), 5000, 'Firstrade\'s cancel confirmation');
+            const ask = await waitFor(() => d().getElementById('confirm_tr'), 5000, 'Firstrade\'s cancel confirmation', fast ? 50 : 150);
             if (ask.previousElementSibling !== d().getElementById(id)) throw new Error('Firstrade is asking about a different order — not cancelled');
             const yes = ask.querySelector('.yes');
             if (!yes) throw new Error('Firstrade\'s Yes button not found — not cancelled');
@@ -1355,7 +1358,7 @@
             orderMsg('info', `Cancel sent for ${what} — checking…`);
             let st = null;
             for (const t0 = Date.now(); Date.now() - t0 < 20000;) {
-                await sleep(1000);
+                await sleep(fast ? 400 : 1000);
                 st = await orderState(id).catch(() => null);
                 if (st === null) continue;
                 if (/cancell?ed/i.test(st)) { orderMsg('ok', `✔ CANCELLED: ${what}.`); return st; }   // the status text = cancelled for sure
@@ -1544,10 +1547,14 @@
         for (const x of info) {
             if (done.has(x.i)) continue;
             const g = x.i in mate ? [x.i, mate[x.i]].sort((a, b) => a - b) : [x.i];
+            g.sort((a, b) => (info[a].K - info[b].K) || a - b);      // legs low strike first
             g.forEach(i => done.add(i));
-            groups.push(g.map(i => pos[i]));
+            groups.push(g);
         }
-        return groups;
+        // groups by strike, ascending (lowest leg); non-option lines last, in page order
+        const lo = g => { const k = Math.min(...g.map(i => info[i].K)); return isNaN(k) ? Infinity : k; };
+        groups.sort((a, b) => (lo(a) - lo(b)) || a[0] - b[0]);
+        return groups.map(g => g.map(i => pos[i]));
     }
     // Away column: points from the SPX spot to each sold leg. Filled in separately from the table, so the moving
     // spot price doesn't redraw the F / P buttons every second.
@@ -2222,7 +2229,7 @@
     async function bestRun(side, $btn, plan) {
         const tag = side === 'P' ? 'PUT' : 'CALL', w = plan.w;
         const credit = parseFloat(plan.credit), qty = plan.qty;
-        best = { side, stop: false };
+        best = { side, stop: false }; fastRun = true;
         $btn.text('Stop').addClass('armed');
         const tried = [];
         try {
@@ -2238,7 +2245,7 @@
                 if (itm(side, k, curSpot)) throw new Error(`${k}${side} would be in the money`);
                 const kk = { short: k, long: side === 'P' ? k - w : k + w };
                 status(`FBS ${tag}: trying ${kk.short}/${kk.long}${side} x${qty} @ ${credit.toFixed(2)} cr… (tried: ${tried.join(', ') || 'none'})`, 'warn');
-                const r = await placeNow(side, w, { k: kk, qty, credit: credit.toFixed(2) });
+                const r = await placeNow(side, w, { k: kk, qty, credit: credit.toFixed(2) }, false, true);
                 tried.push(k + side);
                 if (!r.sent) throw new Error('order not sent — see the message above');
                 const out = r.out || {};
@@ -2246,7 +2253,7 @@
                 if (out.state !== 'pending' || !out.o) throw new Error(`order ${out.o ? out.o.status : 'not found on Order Status'} — check Order Status`);
                 status(`FBS ${tag}: ${kk.short}${side} still pending — cancelling…`, 'warn');
                 const what = `${kk.short}/${kk.long}${side} x${qty} spread`;
-                const c = await cancelOrder(out.o.id, what);
+                const c = await cancelOrder(out.o.id, what, true);
                 if (!c || /partial|bought|sold|filled/i.test(c)) {
                     const st = await orderState(out.o.id).catch(() => null);
                     if (st && /bought|sold|filled/i.test(st) && !/partial|cancel/i.test(st)) { status(`✔ BEST STRIKE: ${what} FILLED while cancelling (${st}). (Tried: ${tried.join(', ')}.)`, 'ok'); return; }
@@ -2254,22 +2261,22 @@
                 }
                 if (k === k0) { status(`■ FBS ${tag}: no fill down to ${k0}${side}, where the credit was ${credit.toFixed(2)} — stopped. Tried: ${tried.join(', ')}.`, 'warn'); return; }
                 k += dir * STEP;
-                await loadPositions(true);
                 const over2 = limitCheck(side, w, qty); if (over2) throw new Error('over Max Contracts: ' + over2);
             }
         } catch (e) { status(`✖ FBS ${tag} stopped: ${e.message}${tried.length ? `\nTried: ${tried.join(', ')}.` : ''}`, 'err'); log('best error', e); }
-        finally { best = null; $btn.text('FBS').removeClass('armed'); }
+        finally { best = null; fastRun = false; loadPositions(true); $btn.text('FBS').removeClass('armed'); }
     }
     /* RP (recurring P): send the spread at the row's strike / Credit / Contracts as it is when you click; each time it
-       FILLS, send the same again. Stops when one stays pending (left working), when the next would go over Max
-       Contracts, on any error, or when you click RP again. Opening only. */
+       FILLS, send the same again. If one stays pending FAST_FILL_WAIT_S, cancel it (must be confirmed cancelled) and
+       send it again. Stops when the next would go over Max Contracts, after RP_MAX_REPLACE re-sends in a row with no
+       fill, on any error, or when you click RP again. Opening only. */
     let rp = null;                                     // { side, stop }
     async function rpRun(side, $btn, ov) {                // ov = the values you sent from the confirmation line
         const tag = side === 'P' ? 'PUT' : 'CALL', w = Math.abs(ov.k.short - ov.k.long);
         const credit = parseFloat(ov.credit), qty = ov.qty;
-        rp = { side, stop: false };
+        rp = { side, stop: false }; fastRun = true;
         $btn.text('Stop').addClass('armed');
-        let n = 0, k;
+        let n = 0, k, redo = 0, posDirty = true;
         try {
             if (poClose) throw new Error('RP only opens spreads — tick Open first');
             if (!(curSpot > 1000)) throw new Error('no SPX price yet');
@@ -2278,22 +2285,32 @@
             const name = `${k.short}/${k.long}${side} x${qty} @ ${credit.toFixed(2)} cr`;
             while (true) {
                 if (rp.stop) { status(`■ RP ${tag} stopped by you after ${n} fill(s) of ${name}.`, n ? 'ok' : 'warn'); return; }
-                await loadPositions(true);
+                if (posDirty) { await loadPositions(true); posDirty = false; }   // only after a fill: a cancelled order changes nothing
                 const over = limitCheck(side, w, qty);
                 if (over) { status(`■ RP ${tag} done: ${n} filled. The next ${name} would go over Max Contracts — ${over}`, n ? 'ok' : 'err'); return; }
                 if (itm(side, k.short, curSpot)) throw new Error(`${k.short}${side} is now in the money`);
                 status(`RP ${tag} #${n + 1}: sending ${name}… (filled so far: ${n})`, 'warn');
-                const r = await placeNow(side, w, { k, qty, credit: credit.toFixed(2) });
+                const r = await placeNow(side, w, { k, qty, credit: credit.toFixed(2) }, false, true);
                 if (!r.sent) throw new Error('order not sent — see the message above');
                 const out = r.out || {};
-                if (out.state === 'filled') { n++; formMsg('ok', `RP ${tag}: #${n} filled (${name}).`); continue; }
-                if (out.state === 'pending') { status(`■ RP ${tag}: order #${n + 1} (${name}) is PENDING — stopped, the order is left working. Filled before it: ${n}.`, 'warn'); return; }
-                throw new Error(`order #${n + 1} ${out.o ? out.o.status : 'not found on Order Status'} — check Order Status`);
+                if (out.state === 'filled') { n++; redo = 0; posDirty = true; formMsg('ok', `RP ${tag}: #${n} filled (${name}).`); continue; }
+                if (out.state !== 'pending' || !out.o) throw new Error(`order #${n + 1} ${out.o ? out.o.status : 'not found on Order Status'} — check Order Status`);
+                // pending: cancel it (confirmed) and send a new one
+                if (rp.stop) { status(`■ RP ${tag} stopped by you after ${n} fill(s). Order #${n + 1} (${name}) is left working.`, 'warn'); return; }
+                if (redo >= RP_MAX_REPLACE) { status(`■ RP ${tag}: ${name} stayed pending ${redo} times in a row — stopped, the last order is left working. Filled: ${n}.`, 'warn'); return; }
+                status(`RP ${tag} #${n + 1}: pending — cancelling and sending again… (filled so far: ${n})`, 'warn');
+                const c = await cancelOrder(out.o.id, name, true);
+                if (!c || /partial|bought|sold|filled/i.test(c)) {
+                    const st = await orderState(out.o.id).catch(() => null);
+                    if (st && /bought|sold|filled/i.test(st) && !/partial|cancel/i.test(st)) { n++; redo = 0; posDirty = true; formMsg('ok', `RP ${tag}: #${n} filled while cancelling (${name}).`); continue; }
+                    throw new Error(`order #${n + 1} is ${st || 'not confirmed cancelled'} — stopped so no second order goes out. Check Order Status`);
+                }
+                redo++;
             }
         } catch (e) { status(`✖ RP ${tag} stopped: ${e.message}. Filled: ${n}.`, 'err'); log('rp error', e); }
-        finally { rp = null; $btn.text('RP').removeClass('armed'); }
+        finally { rp = null; fastRun = false; loadPositions(true); $btn.text('RP').removeClass('armed'); }
     }
-    async function placeNow(side, w, ov = null, override = false) {
+    async function placeNow(side, w, ov = null, override = false, fast = false) {
         const ret = { sent: false, out: null };
         if (busy || autoBusy) return ret;                           // one order at a time (no double orders)
         limitOverride = override;
@@ -2314,7 +2331,7 @@
             send.click();
             const r = await waitFor(() => { const e = spErr(); if (e) return { e };
                 if (spDone() || F$('.submittedonly1').is(':visible') || F$('#optionorder_submitted_content').is(':visible')) return { ok: 1 }; },
-                15000, 'order confirmation (check Order Status!)');
+                15000, 'order confirmation (check Order Status!)', fast ? 50 : 150);
             if (r.e) throw new Error('Firstrade rejected order: ' + r.e);
             ret.sent = true;
             const what = legsTxt(f.close, side, f.k, f.qty, f.credit);
@@ -2322,7 +2339,7 @@
             log('place now: sent', f);
             // placed → executed (filled) or still open, from Order Status (up to ~25 s)
             const before = new Set(((await beforeP) || []).map(o => o.id));
-            const out = await waitOutcome(before, f.k, side);
+            const out = fast ? await waitOutcome(before, f.k, side, FAST_FILL_WAIT_S, 400) : await waitOutcome(before, f.k, side);
             ret.out = out;
             const st = out.o ? out.o.status : '';
             if (out.state === 'filled') status(`✔ ORDER PLACED and EXECUTED (${st}): ${what}.`, 'ok');
@@ -2330,7 +2347,7 @@
             else if (out.state === 'dead') status(`✖ ORDER PLACED but ${st.toUpperCase()}: ${what}.`, 'err');
             else status(`✔ ORDER PLACED: ${what}.\n⚠ Couldn't find it on Order Status yet — check there for executed / open.`, 'warn');
             log('place now: outcome', out);
-            loadPositions(true);
+            if (!fast) loadPositions(true);
         } catch (e) { status('✖ NOT placed: ' + e.message, 'err'); log('place now error', e); }
         finally { limitOverride = false; autoBusy = false; $('.fth-place, .fth-auto').prop('disabled', false).css('opacity', 1); if (poClose) $('.fth-auto').prop('disabled', true).css('opacity', .4); }
         return ret;
