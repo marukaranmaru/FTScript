@@ -22,7 +22,7 @@
 
     function main() {
     /* ================= SETTINGS ================= */
-    const BUILD = 57;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
+    const BUILD = 58;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
     const ROOT = 'SPXW';
     const DISTANCE = 50;        // short strike distance from SPX spot
     const WIDTH = 20;           // main spread width (long = short -/+ 20), changed with wide ▲▼
@@ -2255,7 +2255,7 @@
        2) start BEST_EXTRA strikes farther out, send the spread (Contracts box, Credit box)
        3) filled → done. Pending after LOOP_FILL_WAIT_S → cancel it (must be confirmed cancelled), one strike closer, again
        Stops after trying K0, on any error, on a part fill, or when you click Best again. Opening only. */
-    const BEST_EXTRA = 10;
+    const BEST_EXTRA = 5;
     let best = null;                                   // { side, stop }
     async function scanK0(side, w, credit) {
         const spot = curSpot; if (!(spot > 1000)) throw new Error('no SPX price yet');
