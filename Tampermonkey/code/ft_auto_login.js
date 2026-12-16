@@ -1,5 +1,5 @@
 (function () {
-    if (window.top !== window) return;   // not inside the hidden order frame (FT Spread Order's background fill)
+    if (window.top !== window) return;   // not inside the hidden order frame (FT Home All order frame)
 
     /* ---------- CNBC S&P 500 quote page: 1D chart + daily High / Low ---------- */
     if (location.hostname.endsWith('cnbc.com')) return cnbcQuote();

@@ -1,13 +1,13 @@
 # FTScript - Setting up the Firstrade Tampermonkey scripts in Firefox (from scratch)
 
 ```text
-Same four scripts as the Chrome setup (README.md), installed in Mozilla Firefox.
+Same three scripts as the Chrome setup (README.md), installed in Mozilla Firefox.
 Works in Firefox on Windows/Mac/Linux, and in Firefox for Android (see Part B).
 
 Each script is a pair of files:
   - Tampermonkey/stub/xxx.user.js  = small stub you install in Tampermonkey
   - Tampermonkey/code/xxx.js       = the real code, loaded from GitHub (master) with @require
-You only install the four .user.js stubs. Code pushed to master reaches Firefox
+You only install the three .user.js stubs. Code pushed to master reaches Firefox
 automatically, the same as Chrome.
 
 Firefox keeps its own Tampermonkey storage. Your saved Firstrade login and Telegram
@@ -46,14 +46,13 @@ the scripts install but never run on Firstrade.
 (The Chrome step "Allow user scripts / Developer mode" does NOT exist in Firefox.)
 ```
 
-## STEP 4 - Install the four scripts
+## STEP 4 - Install the three scripts
 
 ```text
 Open each link in Firefox. Tampermonkey shows an install page - click "Install".
 ```
 
 - **[Install FT Auto Login](https://raw.githubusercontent.com/marukaranmaru/FTScript/master/Tampermonkey/stub/ft_auto_login.user.js)** - one-click login, opens tabs, auto-refresh Positions / Order Status
-- **[Install FT Spread Order](https://raw.githubusercontent.com/marukaranmaru/FTScript/master/Tampermonkey/stub/ft_order.user.js)** - SPXW 0DTE credit spread panel on the Options page
 - **[Install FT Fill Alert](https://raw.githubusercontent.com/marukaranmaru/FTScript/master/Tampermonkey/stub/ft_fill_alert.user.js)** - Telegram alerts on fills + short-leg bid alert, /positions /orders /fills /ping
 - **[Install FT Home All](https://raw.githubusercontent.com/marukaranmaru/FTScript/master/Tampermonkey/stub/ft_home_all.user.js)** - Order Status, Positions and Place Order panels on the Home page
 
@@ -62,7 +61,7 @@ If a link shows plain code instead of the install page:
   Tampermonkey icon -> Dashboard -> "Utilities" tab -> "Import from URL"
   -> paste the link -> Install.
 
-Check Tampermonkey icon -> Dashboard: all four listed and enabled (green toggle).
+Check Tampermonkey icon -> Dashboard: all three listed and enabled (green toggle).
 
 Recommended (same as Chrome):
   Dashboard -> Settings -> set "Config mode" to Advanced, then
@@ -101,7 +100,7 @@ Recommended (same as Chrome):
    Either disable FT Fill Alert in the browser you are not using for trading
    (Dashboard -> toggle off), or keep Order Status open in only one browser.
 
-4. FT Spread Order and FT Home All: nothing to enter.
+4. FT Home All: nothing to enter.
 ```
 
 ## STEP 6 - Check it works
@@ -110,7 +109,6 @@ Recommended (same as Chrome):
   - FLogin logs in and opens all tabs, landing on the CNBC S&P 500 quote (1D chart, day High / Low).
   - Positions and Order Status tabs show the Auto-refresh button (bottom-left, ON).
   - The Positions page shows the positions box and the short-bid alert button.
-  - The Options page shows the spread order panel with live bid/ask.
   - The Home page shows the three FT Home All panels (how to use them: README.md).
   - Telegram test message arrives (FT Fill Alert -> "Send test Telegram message").
 ```
@@ -136,7 +134,7 @@ Mobile Chrome has no extensions, but Firefox for Android does.
    https://addons.mozilla.org/android/addon/tampermonkey/ in Firefox.
 3. Menu -> Extensions -> Tampermonkey -> make sure it is allowed to run on all
    sites (same as Step 3).
-4. Open the four install links from Step 4 in Firefox on the phone and tap Install.
+4. Open the three install links from Step 4 in Firefox on the phone and tap Install.
 5. Log in to Firstrade, then Menu -> tick "Desktop site".
    The scripts are written for the desktop Firstrade pages; the mobile layout
    will not show the panels.

@@ -6,7 +6,7 @@ Using Firefox instead of Chrome, or Firefox on Android? See [README_Firefox.md](
 Each script is a pair of files:
   - Tampermonkey/stub/xxx.user.js  = small stub you install in Tampermonkey
   - Tampermonkey/code/xxx.js       = the real code, which the stub loads from GitHub (master) with @require
-So you only install the four .user.js stubs. Code changes pushed to master
+So you only install the three .user.js stubs. Code changes pushed to master
 reach every PC automatically (Tampermonkey re-downloads the @require file).
 ```
 
@@ -22,19 +22,19 @@ reach every PC automatically (Tampermonkey re-downloads the @require file).
    Without this, the scripts install but never run.
 ```
 
-## STEP 2 - Install the four scripts
+## STEP 2 - Install the three scripts
 
 ```text
 Open each link in Chrome. Tampermonkey shows an install page - click "Install".
 ```
 
 - **[Install FT Auto Login](https://raw.githubusercontent.com/marukaranmaru/FTScript/master/Tampermonkey/stub/ft_auto_login.user.js)** - one-click login, opens tabs, auto-refresh Positions / Order Status
-- **[Install FT Spread Order](https://raw.githubusercontent.com/marukaranmaru/FTScript/master/Tampermonkey/stub/ft_order.user.js)** - SPXW 0DTE credit spread panel on the Options page
 - **[Install FT Fill Alert](https://raw.githubusercontent.com/marukaranmaru/FTScript/master/Tampermonkey/stub/ft_fill_alert.user.js)** - Telegram alerts on fills + short-leg bid alert, /positions /orders /fills /ping
 - **[Install FT Home All](https://raw.githubusercontent.com/marukaranmaru/FTScript/master/Tampermonkey/stub/ft_home_all.user.js)** - Order Status, Positions and Place Order panels on the Home page
 
 ```text
-Check the Tampermonkey dashboard: all four should be listed and enabled.
+Check the Tampermonkey dashboard: all three should be listed and enabled.
+FT Spread Order was removed: if it is still in the dashboard, delete it.
 ```
 
 ## STEP 3 - Create the FLogin bookmark
@@ -64,7 +64,7 @@ Tampermonkey stores these values per PC - they do NOT copy over.
       Use "Send test Telegram message" to check again any time.
     - Alerts only run while an Order Status tab is open, 9:25-16:30 ET, Mon-Fri.
 
-  FT Spread Order and FT Home All: nothing to enter.
+  FT Home All: nothing to enter.
 ```
 
 ## STEP 5 - Check it works
@@ -72,11 +72,11 @@ Tampermonkey stores these values per PC - they do NOT copy over.
 ```text
   - FLogin logs in and opens all tabs.
   - Positions and Order Status tabs show the Auto-refresh button (ON).
-  - The Options page shows the spread order panel (buttons at bottom-left).
+  - Place Order panel on the Home page (how it works):
     SPX spot shows today's change next to it, e.g. "6850.12 ▲ +12.34 (+0.18%)":
     green when SPX is up today, red when down, black when flat or unknown.
     For now the panel is 10-wide only: the 20w PUT/CALL rows are hidden
-    (SHOW_MAIN = false at the top of ft_order.js; set it to true to bring them back).
+    (SHOW_MAIN = false at the top of ft_home_all.js; set it to true to bring them back).
     Max Contracts (10w) = (start-of-day cash - reserve) / $1,000, where reserve is
     the larger of $1,000 (one spread, so the other side can still be opened) or
     $120 x the spreads you can open (stop loss at $1.20). $14,000 -> 12.
@@ -123,21 +123,21 @@ Open https://invest.firstrade.com/cgi-bin/main#/cgi-bin/home - three panels, top
   2) Positions    - copy of the box on the Positions page. On each sold leg:
                       F = fill a Buy Close stop (not sent)
                       P = fill AND SEND it
-  3) Place Order  - copy of the Options page panel: F, OK, P, loop, Auto, SLOrder.
+  3) Place Order  - F, OK, P, loop, Auto.
 
 Placing an order from Home:
-  1. Pick PUT or CALL, contracts and credit, same as on the Options page.
+  1. Pick PUT or CALL, contracts and credit.
   2. Click OK (or F). Firstrade's order form opens to the right of the panels.
   3. Check it, then click Send Order on that form yourself (after F, Preview it first).
   4. Click "Hide" to close the form. "Form" on the Place Order panel shows it again.
-  P and Auto SEND a real order in one click. SLOrder sends after the second (confirm) click.
+  P and Auto SEND a real order in one click.
 
 Good to know:
   - Home has no order form, so the script loads the Options page in a hidden frame.
     The first order, and every F / P on a sold leg, takes a few seconds longer for this.
   - It is separate from the other scripts: its own copy of the code is in
-    Tampermonkey/code/ft_home_all.js. A change to ft_order.js or ft_fill_alert.js
-    does not change Home, so make the same change there too if you want it.
+    Tampermonkey/code/ft_home_all.js. A change to ft_fill_alert.js does not
+    change Home, so make the same change there too if you want it.
   - New install: try F or OK with 1 contract first.
 ```
 
