@@ -28,7 +28,7 @@
 
     function main() {
     /* ================= SETTINGS ================= */
-    const BUILD = 68;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
+    const BUILD = 69;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
     const ROOT = 'SPXW';
     const DISTANCE = 50;        // short strike distance from SPX spot
     const WIDTH = 20;           // main spread width (long = short -/+ 20), changed with wide ▲▼
@@ -2770,7 +2770,7 @@
     toggle();
     }
 
-    /* CNBC quote page: switch the chart to 1D and show the day's High / Low and the 52-week range in a small box.
+    /* CNBC quote page: switch the chart to 1D and show the day's High / Low and the 52-week range next to the index's change.
        Numbers come from CNBC's quote service; whatever it doesn't give is read from the page's own stats.
        The box stays hidden when nothing is available. */
     function cnbcQuote() {
@@ -2814,35 +2814,65 @@
             else console.log('FT Home All: CNBC 1D ' + (row ? 'click had no effect' : 'button not found'));
         })();
 
-        // 2) day High / Low + 52-week range box
+        // 2) day High / Low + 52-week range box, just to the right of the index's change, e.g. "+40.66 (+0.59%)"
         const box = document.createElement('div');
         Object.assign(box.style, {
-            position: 'fixed', right: '16px', top: '90px', zIndex: 99999, display: 'none',
-            padding: '8px 12px', borderRadius: '6px', background: 'rgba(0,0,0,.82)', color: '#fff',
-            font: '600 14px/1.5 sans-serif', boxShadow: '0 2px 6px rgba(0,0,0,.3)', pointerEvents: 'none'
+            position: 'absolute', left: '0', top: '0', zIndex: 10, display: 'none', gap: '18px', whiteSpace: 'nowrap',
+            padding: '4px 10px', borderRadius: '6px', border: '1px solid #cfd8dc', background: '#fff', color: '#171717',
+            font: '600 14px/1.45 sans-serif', pointerEvents: 'none'
         });
         (document.body || document.documentElement).appendChild(box);
+        let hasData = false, anchor = null;
+        const CHANGE = /^(UNCH|[+\-−]?[\d,]*\.?\d+\s*\(\s*[+\-−]?[\d.]+\s*%\s*\))$/i;
+        function findChange() {                        // the biggest text on the page that reads like a change
+            let best = null, size = 0;
+            for (const e of document.querySelectorAll('span, div, p')) {
+                if (e.textContent.length > 40 || box.contains(e) || !CHANGE.test(e.textContent.trim()) || !e.getClientRects().length) continue;
+                const px = parseFloat(getComputedStyle(e).fontSize);
+                if (px > size || (px === size && best.contains(e))) { best = e; size = px; }
+            }
+            return size >= 18 ? best : null;
+        }
+        function place() {
+            if (!hasData) { box.style.display = 'none'; return; }
+            if (!anchor || !anchor.isConnected || !CHANGE.test(anchor.textContent.trim())) anchor = findChange();
+            if (!anchor && Date.now() - t < 10000) return;             // price not drawn yet
+            box.style.display = 'flex';
+            const wk = box.querySelector('[data-wk]'); wk.style.display = '';
+            let x, y;
+            if (anchor) {
+                const range = document.createRange(); range.selectNodeContents(anchor);
+                const a = range.getBoundingClientRect(), b = box.getBoundingClientRect();
+                x = a.right + 16; y = a.top + a.height / 2 - b.height / 2;
+                // not enough room before CNBC's own "52 week range": leave our copy of it out
+                const own = labelEl('52[\\s-]*(?:Week|Wk|W) Range'), o = own && own.getBoundingClientRect();
+                const limit = o && o.left > x && Math.abs(o.top - a.top) < 120 ? o.left : document.documentElement.clientWidth;
+                if (x + b.width > limit - 8) wk.style.display = 'none';
+            } else { x = document.documentElement.clientWidth - box.offsetWidth - 16; y = 90 - scrollY; }   // change not found: top right corner
+            const b = box.getBoundingClientRect(), dx = x - b.left, dy = y - b.top;
+            if (Math.abs(dx) > .5) box.style.left = parseFloat(box.style.left) + dx + 'px';
+            if (Math.abs(dy) > .5) box.style.top = parseFloat(box.style.top) + dy + 'px';
+        }
         const num = v => { const n = parseFloat(String(v == null ? '' : v).replace(/[^0-9.\-]/g, '')); return isFinite(n) && n > 0 ? n : null; };
         const fmt = n => n == null ? '—' : n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
         const small = txt => '<div style="font-size:11px;opacity:.7">' + txt + '</div>';
-        const line = (name, n, col) => '<div style="display:flex;justify-content:space-between;gap:14px"><span>' + name + '</span><span style="color:' + col + '">' + fmt(n) + '</span></div>';
+        const line = (name, n, col) => '<div style="display:flex;justify-content:space-between;gap:8px"><span>' + name + '</span><span style="color:' + col + '">' + fmt(n) + '</span></div>';
+        const part = (title, hi, lo, attr = '') => '<div' + attr + '>' + small(title) + line('High', hi, '#00804c') + line('Low', lo, '#c62828') + '</div>';
         const last = { hi: null, lo: null, yhi: null, ylo: null };       // a missed read keeps the last known number
         function show(v) {
             for (const k in last) if (v[k] != null) last[k] = v[k];
-            if (Object.values(last).every(x => x == null)) {          // nothing yet: say so (then hide if still nothing after 30 s)
-                box.innerHTML = small(SYM + ' today') + '<div>High / Low: loading…</div>';
-                box.style.display = Date.now() - t < 30000 ? 'block' : 'none';
-                return;
-            }
-            box.innerHTML = small(SYM + ' today') + line('High', last.hi, '#66bb6a') + line('Low', last.lo, '#ef5350') +
-                small('52-week range') + line('High', last.yhi, '#66bb6a') + line('Low', last.ylo, '#ef5350');
-            box.style.display = 'block';
+            hasData = Object.values(last).some(x => x != null);
+            box.innerHTML = part('Today', last.hi, last.lo) + part('52 weeks', last.yhi, last.ylo, ' data-wk');
+            place();
         }
         // the text next to a stats label such as "Day High" / "52 Week Range"
-        function beside(label) {
+        function labelEl(label) {
             const re = new RegExp('^\\s*' + label + '\\s*$', 'i');
-            const el = [...document.querySelectorAll('span, div, dt, th, li, td')]
+            return [...document.querySelectorAll('span, div, dt, th, li, td')]
                 .find(x => !box.contains(x) && x.children.length === 0 && re.test(x.textContent));
+        }
+        function beside(label) {
+            const el = labelEl(label);
             const v = el && (el.nextElementSibling || (el.parentElement && el.parentElement.nextElementSibling));
             return v ? v.textContent : '';
         }
@@ -2872,8 +2902,9 @@
             } catch (e) { console.log('FT Home All: CNBC quote service not available, using the page', e); }
             show(v);
         }
-        show({});
         update();
+        setInterval(place, 500);                       // the page moves while ads load, and the change gets wider / narrower
+        window.addEventListener('resize', place);
         setTimeout(update, 2000);
         setTimeout(update, 5000);
         setInterval(update, 15000);
