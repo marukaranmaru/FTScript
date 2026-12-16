@@ -51,6 +51,9 @@
     const shortSym = s => { const m = s.match(/^(\S+)\s+\S+\s+([\d.]+)\s+(Call|Put)/i);
         return m ? `${m[1]} ${parseFloat(m[2])}${m[3][0].toUpperCase()}` : s; };
     const isFill = t => /\b(bought|sold|filled|partial)/i.test(t);
+    // automatic fill alerts go out ONLY for stop-loss orders (Stop / Stop Limit) or closing orders (Buy/Sell to Close)
+    const isStopOrClose = o => /stop/i.test(o.type) ||
+        o.tx.some(t => /close|\bBTC\b|\bSTC\b/i.test(t));
 
     function readOrders() {
         const rows = document.querySelectorAll('#order_status tbody tr[id]');
@@ -87,7 +90,8 @@
             }
         }
         const partial = o.status.some(s => /partial/i.test(s));
-        return `${partial ? '🟡 PARTIAL FILL' : '✅ FILLED'} ${o.time} ET\n${legs.join('\n')}\n${extra}`;
+        const kind = /stop/i.test(o.type) ? '🛑 STOP ' : isStopOrClose(o) ? '🔒 CLOSE ' : '';
+        return `${kind}${partial ? '🟡 PARTIAL FILL' : '✅ FILLED'} ${o.time} ET\n${legs.join('\n')}\n${extra}`;
     }
 
     /* ---------- remember what was already reported (shared by all tabs, survives reload) ---------- */
@@ -211,7 +215,7 @@
         missingSince = 0; warned = false;
         const seen = seenStore(), orders = readOrders(), stamp = Date.now();
         for (const o of orders) {
-            if (!o.status.some(isFill)) continue;
+            if (!o.status.some(isFill) || !isStopOrClose(o)) continue;
             const key = o.id + '|' + o.status.join('/');
             if (seen[key]) continue;
             seen[key] = stamp;
@@ -271,7 +275,7 @@
             document.body.appendChild(badge);
         }
         const ok = GM_getValue('tgToken', '') && GM_getValue('tgChat', '');
-        badge.textContent = ok ? '🔔 Telegram fill alerts ON · ' + txt : '🔕 Telegram not set – CLICK HERE to set it';
+        badge.textContent = ok ? '🔔 Telegram stop / close fill alerts ON · ' + txt : '🔕 Telegram not set – CLICK HERE to set it';
         badge.style.background = ok ? '#1565c0' : '#b71c1c';
         badge.style.display = onOrderStatus() ? 'block' : 'none';
     }
