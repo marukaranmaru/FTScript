@@ -22,7 +22,7 @@
 
     function main() {
     /* ================= SETTINGS ================= */
-    const BUILD = 63;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
+    const BUILD = 64;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
     const ROOT = 'SPXW';
     const DISTANCE = 50;        // short strike distance from SPX spot
     const WIDTH = 20;           // main spread width (long = short -/+ 20), changed with wide ▲▼
@@ -2555,7 +2555,6 @@
             <div id="fth-cq2" class="fth-q"></div>
           </div>
         </div>
-        <div style="margin-top:8px"><button id="fth-stop" class="fth-slbtn" title="Sends Buy Close STOP ${STOP_PRICE} DAY for every sold leg without a working stop (click twice to confirm)">SLOrder</button></div>
         <div class="fth-sep"></div>
         <div id="fth-pask" class="fth-ask"></div><div id="fth-status" style="font-size:12px;min-height:16px"></div>
       </div>`).appendTo(dock());
