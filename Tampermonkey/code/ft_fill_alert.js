@@ -251,9 +251,8 @@
 
     /* ---------- short-leg bid alert: any sold option whose bid goes above SHORT_BID_ALERT ---------- */
     let bidBusy = false;
-    const bidAlertOn = () => GM_getValue('ftShortBidOff', '') !== today();      // OFF only for the day you switched it off
     async function checkShortBids() {
-        if (bidBusy || !bidAlertOn()) return; bidBusy = true;
+        if (bidBusy) return; bidBusy = true;
         try {
             const html = await (await fetch('/cgi-bin/acctpositions', { credentials: 'same-origin', cache: 'no-store' })).text();
             const doc = new DOMParser().parseFromString(html, 'text/html');
@@ -347,26 +346,7 @@
     }
     setInterval(() => { renderCardBtn(); if (fillBtn && onOrderStatus()) renderFillBtn(); }, 1000);   // panel is built later; other tabs may switch it
 
-    /* ---------- Positions page: button to switch the short-leg bid alert on / off ---------- */
-    let bidBtn = null;
     const onPositions = () => location.hash.includes('acctpositions');
-    function renderBidBtn() {
-        if (!bidBtn) {
-            bidBtn = document.createElement('button');
-            Object.assign(bidBtn.style, { position: 'fixed', left: '16px', bottom: '60px', zIndex: 99999,
-                padding: '8px 12px', border: 'none', borderRadius: '6px', color: '#fff',
-                font: '600 13px sans-serif', cursor: 'pointer', boxShadow: '0 2px 6px rgba(0,0,0,.3)' });
-            bidBtn.title = 'Telegram alert every ' + SHORT_BID_REPEAT_S + 's while a sold leg\'s bid is above ' + SHORT_BID_ALERT.toFixed(2) +
-                           '. Turning it OFF lasts until you turn it back on or until tomorrow.';
-            bidBtn.onclick = () => { GM_setValue('ftShortBidOff', bidAlertOn() ? today() : ''); renderBidBtn(); };
-            document.body.appendChild(bidBtn);
-        }
-        const on = bidAlertOn();
-        bidBtn.textContent = on ? `🔔 Short-bid alert ON (> ${SHORT_BID_ALERT.toFixed(2)})` : '🔕 Short-bid alert OFF';
-        bidBtn.style.background = on ? '#e65100' : '#757575';
-        bidBtn.style.display = onPositions() ? 'block' : 'none';
-    }
-    window.addEventListener('hashchange', renderBidBtn);
 
     /* ---------- Positions page: text block with the current positions (read from this page, every second) ---------- */
     let posBox = null;
@@ -399,8 +379,6 @@
     }
     window.addEventListener('hashchange', renderPosBox);
     setInterval(renderPosBox, 1000);
-    setTimeout(renderBidBtn, 1000);
-    setInterval(() => { if (bidBtn && onPositions()) renderBidBtn(); }, 3000);   // reflect changes made in other tabs
 
     function toggle() {
         clearInterval(timer); timer = null;

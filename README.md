@@ -71,7 +71,7 @@ Tampermonkey stores these values per PC - they do NOT copy over.
 
 ```text
   - FLogin logs in and opens all tabs.
-  - Positions and Order Status tabs show the Auto-refresh button (ON).
+  - Positions and Order Status tabs auto-refresh; Order Status shows the Auto-refresh button (ON).
   - Place Order panel on the Home page (how it works):
     SPX spot shows today's change next to it, e.g. "6850.12 ▲ +12.34 (+0.18%)":
     green when SPX is up today, red when down, black when flat or unknown.

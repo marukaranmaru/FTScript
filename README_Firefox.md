@@ -107,8 +107,8 @@ Recommended (same as Chrome):
 
 ```text
   - FLogin logs in and opens all tabs, landing on the CNBC S&P 500 quote (1D chart, day High / Low).
-  - Positions and Order Status tabs show the Auto-refresh button (bottom-left, ON).
-  - The Positions page shows the positions box and the short-bid alert button.
+  - Positions and Order Status tabs auto-refresh; Order Status shows the Auto-refresh button (bottom-left, ON).
+  - The Positions page shows the positions box.
   - The Home page shows the three FT Home All panels (how to use them: README.md).
   - Telegram test message arrives (FT Fill Alert -> "Send test Telegram message").
 ```

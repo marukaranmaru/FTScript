@@ -19,7 +19,7 @@
     ];
     const REFRESH_MS = 1000;   // auto-refresh interval (Positions + Order Status)
 
-    // pages that get the Auto-refresh button -> per-tab memory key
+    // pages that auto-refresh -> per-tab memory key
     const REFRESH_PAGES = { acctpositions: 'posRefreshOn', orderstatus: 'ordRefreshOn' };
     // FLogin tab tag -> page that starts ON in that tab
     const START_ON = { positions: 'acctpositions', orders: 'orderstatus' };
@@ -37,9 +37,9 @@
         })();
     }
 
-    /* ---------- Auto-refresh button (Positions and Order Status) ----------
+    /* ---------- Auto-refresh (Positions and Order Status) ----------
        ON by default only in the Positions / Order Status tabs FLogin opens.
-       Other tabs (new / duplicated) start OFF; click the button to toggle.
+       Other tabs (new / duplicated) start OFF. Order Status has a button to toggle; Positions has none.
        The choice is remembered per tab and per page (survives reload, not copied by Duplicate). */
     function setupRefresh(startPage) {
         let timer = null, btn = null, tabState = {};
@@ -66,7 +66,7 @@
             }
             btn.textContent = timer ? '⟳ Auto-refresh ON (' + REFRESH_MS / 1000 + 's)' : '⟳ Auto-refresh OFF';
             btn.style.background = timer ? '#2e7d32' : '#757575';
-            btn.style.display = curPage() ? 'block' : 'none';
+            btn.style.display = curPage() === 'orderstatus' ? 'block' : 'none';   // no button on Positions
         }
         function apply() {
             const p = curPage(), on = !!(p && tabState[REFRESH_PAGES[p]]);

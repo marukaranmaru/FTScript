@@ -15,7 +15,7 @@
 // @grant        GM_xmlhttpRequest
 // @connect      quote.cnbc.com
 // @run-at       document-idle
-// @require      https://raw.githubusercontent.com/marukaranmaru/FTScript/master/Tampermonkey/code/ft_auto_login.js?v=0.0
+// @require      https://raw.githubusercontent.com/marukaranmaru/FTScript/master/Tampermonkey/code/ft_auto_login.js?v=0.0.1
 // @updateURL    https://raw.githubusercontent.com/marukaranmaru/FTScript/master/Tampermonkey/stub/ft_auto_login.user.js
 // @downloadURL  https://raw.githubusercontent.com/marukaranmaru/FTScript/master/Tampermonkey/stub/ft_auto_login.user.js
 // ==/UserScript==
