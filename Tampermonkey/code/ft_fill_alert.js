@@ -29,16 +29,17 @@
                     { command: 'help', description: 'List commands' }] }) });
         return true;
     }
-    function sendTelegram(text) {
+    function sendTelegram(text, done) {             // done(ok, why) is optional
         const tok = GM_getValue('tgToken', ''), chat = GM_getValue('tgChat', '');
-        if (!tok || !chat) { log('Telegram not set — use Tampermonkey menu "Set Telegram bot"'); return; }
+        if (!tok || !chat) { log('Telegram not set — use Tampermonkey menu "Set Telegram bot"'); if (done) done(false, 'Telegram bot not set'); return; }
         GM_xmlhttpRequest({
             method: 'POST',
             url: 'https://api.telegram.org/bot' + tok + '/sendMessage',
             headers: { 'Content-Type': 'application/json' },
             data: JSON.stringify({ chat_id: chat, text: text.length > 4000 ? text.slice(0, 3990) + '\n…' : text }),
-            onload: r => r.status === 200 ? log('sent', text) : log('Telegram error', r.status, r.responseText),
-            onerror: e => log('Telegram network error', e)
+            onload: r => { if (r.status === 200) { log('sent', text); if (done) done(true); }
+                           else { log('Telegram error', r.status, r.responseText); if (done) done(false, 'Telegram error ' + r.status); } },
+            onerror: e => { log('Telegram network error', e); if (done) done(false, 'network error (allow api.telegram.org in Tampermonkey?)'); }
         });
     }
     GM_registerMenuCommand('Set Telegram bot', () => { if (askTelegram()) { sendTelegram('🔔 Firstrade fill alerts connected'); render('ready'); } });
@@ -205,12 +206,18 @@
     // While OFF, fills are still recorded as seen, so turning it back ON does not send old fills.
     const fillAlertOn = () => !GM_getValue('ftFillAlertOff', false);
     // both ON / OFF buttons use this; a Telegram message confirms every switch (the OFF one too)
-    function toggleFillAlert() {
+    // the clicked button shows the result for a few seconds: "✓ sent" or "✖ <why>"
+    function toggleFillAlert(btn) {
         const on = !fillAlertOn();
         GM_setValue('ftFillAlertOff', !on);
+        const flash = (txt, col) => { if (!btn) return; btn.dataset.flash = Date.now() + 4000; btn.textContent = txt; if (btn.id === 'fth-tg') btn.style.color = col; };
+        flash((on ? '🔔 ON' : '🔕 OFF') + ' · sending…', '#1565c0');
         sendTelegram(on ? `🔔 Telegram fill alerts ON (stop / close orders) · ${etNow().toTimeString().slice(0, 8)} ET`
-                        : `🔕 Telegram fill alerts OFF · ${etNow().toTimeString().slice(0, 8)} ET`);
+                        : `🔕 Telegram fill alerts OFF · ${etNow().toTimeString().slice(0, 8)} ET`,
+            (ok, why) => ok ? flash((on ? '🔔 ON' : '🔕 OFF') + ' · ✓ Telegram sent', '#2e7d32')
+                            : (flash('✖ ' + why, '#b71c1c'), btn && (btn.dataset.flash = Date.now() + 10000)));
     }
+    const flashing = b => b && Number(b.dataset.flash || 0) > Date.now();
 
     function check() {
         if (!onOrderStatus()) return;
@@ -303,11 +310,11 @@
                 font: '600 13px sans-serif', cursor: 'pointer', boxShadow: '0 2px 6px rgba(0,0,0,.3)' });
             fillBtn.title = 'Turn automatic Telegram fill alerts (stop / close orders) on or off. ' +
                             'Stays as set, in every tab, until you click again. /commands still reply.';
-            fillBtn.onclick = () => { toggleFillAlert(); render(lastCheck ? 'last check ' + lastCheck : 'ready'); };
+            fillBtn.onclick = () => { toggleFillAlert(fillBtn); render(lastCheck ? 'last check ' + lastCheck : 'ready'); };
             document.body.appendChild(fillBtn);
         }
         const on = fillAlertOn();
-        fillBtn.textContent = on ? '🔔 Telegram ON' : '🔕 Telegram OFF';
+        if (!flashing(fillBtn)) fillBtn.textContent = on ? '🔔 Telegram ON' : '🔕 Telegram OFF';
         fillBtn.style.background = on ? '#2e7d32' : '#757575';
         fillBtn.style.display = onOrderStatus() ? 'block' : 'none';
     }
@@ -324,13 +331,14 @@
             Object.assign(b.style, { marginLeft: '8px', height: '16px', padding: '0 7px', borderRadius: '3px', cursor: 'pointer',
                 font: '700 11px/14px sans-serif', verticalAlign: '1px', border: '1px solid' });
             b.title = 'Telegram fill alerts (stop / close orders) on or off. Same switch as the button on the Order Status page.';
-            b.onclick = e => { e.stopPropagation(); toggleFillAlert(); renderCardBtn(); if (badge) render(lastCheck ? 'last check ' + lastCheck : 'ready'); };
+            b.onclick = e => { e.stopPropagation(); toggleFillAlert(b); if (badge) render(lastCheck ? 'last check ' + lastCheck : 'ready'); };
             hd.appendChild(b);
         }
         const on = fillAlertOn();
+        Object.assign(b.style, on ? { background: '#e8f5e9', borderColor: '#2e7d32' } : { background: '#fff', borderColor: '#90a4ae' });
+        if (flashing(b)) return;
         b.textContent = on ? '🔔 Telegram ON' : '🔕 Telegram OFF';
-        Object.assign(b.style, on ? { background: '#e8f5e9', color: '#2e7d32', borderColor: '#2e7d32' }
-                                  : { background: '#fff', color: '#78909c', borderColor: '#90a4ae' });
+        b.style.color = on ? '#2e7d32' : '#78909c';
     }
     setInterval(() => { renderCardBtn(); if (fillBtn && onOrderStatus()) renderFillBtn(); }, 1000);   // panel is built later; other tabs may switch it
 

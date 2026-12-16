@@ -9,7 +9,7 @@
 // @grant        GM_registerMenuCommand
 // @connect      api.telegram.org
 // @run-at       document-idle
-// @require      https://raw.githubusercontent.com/marukaranmaru/FTScript/master/Tampermonkey/code/ft_fill_alert.js
+// @require      https://raw.githubusercontent.com/marukaranmaru/FTScript/master/Tampermonkey/code/ft_fill_alert.js?v=0.0.1
 // @updateURL    https://raw.githubusercontent.com/marukaranmaru/FTScript/master/Tampermonkey/stub/ft_fill_alert.user.js
 // @downloadURL  https://raw.githubusercontent.com/marukaranmaru/FTScript/master/Tampermonkey/stub/ft_fill_alert.user.js
 // ==/UserScript==
