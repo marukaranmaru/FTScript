@@ -2,7 +2,7 @@
 (function () {
     if (window.top !== window) return;   // not inside the hidden order frame (FT Home All order frame)
     /* ================= SETTINGS ================= */
-    const CHECK_MS = 5000;          // how often to refresh Order Status and look for new fills
+    const CHECK_MS = 1000;          // how often to refresh Order Status and look for new fills
     const ACTIVE_FROM = 925;        // only poll between 9:25 and 16:30 ET, Mon-Fri
     const ACTIVE_TO = 1630;
     const SHORT_BID_ALERT = 0.50;   // Telegram when a SOLD leg's bid goes above this
@@ -310,8 +310,8 @@
     function toggle() {
         clearInterval(timer); timer = null;
         if (onOrderStatus()) {
-            seeded = false; setTimeout(check, 1500);
-            timer = setInterval(tick, CHECK_MS);
+            seeded = false;                            // give the table time to load before the first read
+            timer = setTimeout(() => { check(); timer = setInterval(tick, CHECK_MS); }, 1500);
         }
     }
     window.addEventListener('hashchange', toggle);
