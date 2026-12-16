@@ -1,5 +1,8 @@
 (function () {
     if (window.top !== window) return;   // not inside the hidden order frame (FT Spread Order's background fill)
+
+    /* ---------- CNBC S&P 500 quote page: 1D chart + daily High / Low ---------- */
+    if (location.hostname.endsWith('cnbc.com')) return cnbcQuote();
     GM_registerMenuCommand('Reset saved Firstrade login', () => {
         GM_deleteValue('ftUser'); GM_deleteValue('ftPass');
         alert('Saved login cleared. Click FLogin to enter it again.');
@@ -11,7 +14,7 @@
     // The FLogin tab itself becomes the first one (it is the leftmost tab).
     const NEWS_TABS = [
         'https://www.marketwatch.com/economy-politics/calendar',
-        'https://www.google.com/finance/quote/.INX:INDEXSP',
+        'https://www.cnbc.com/quotes/.SPX',
         'https://www.cnbc.com/'
     ];
     const REFRESH_MS = 1000;   // auto-refresh interval (Positions + Order Status)
@@ -98,14 +101,14 @@
         const flag = GM_getValue('ftGoBalances', 0);
         if (!flag || Date.now() - flag > 60000) return;
         GM_deleteValue('ftGoBalances');
-        // wanted order: Calendar | Google Finance | CNBC | Home | Balances | blank | Order Status | Positions | Options
+        // wanted order: Calendar | CNBC S&P 500 | CNBC | Home | Balances | blank | Order Status | Positions | Options
         // This tab is the leftmost one, so it turns into the first market tab at the end;
         // everything else opens to its right.
         const ft = k => MAIN + '?ftgo=' + k + '#/cgi-bin/home';
         const urls = [...NEWS_TABS.slice(1), ft('home'),
             ft('balances'), 'about:blank', ft('orders'), ft('positions'), ft('options')];
         // each new tab is inserted right after this tab, so open them in reverse.
-        // Google Finance opens last and becomes the active (visible) tab.
+        // CNBC S&P 500 opens last and becomes the active (visible) tab.
         const LAND_ON = NEWS_TABS[1];
         urls.reverse().forEach((url, i) =>
             setTimeout(() => GM_openInTab(url, { active: url === LAND_ON, insert: true }), 700 * i));
@@ -153,4 +156,76 @@
         setTimeout(() => b.click(), 400);
     }
     setTimeout(login, 1200);
+
+    /* CNBC quote page: switch the chart to 1D and show the day's High / Low in a small box.
+       High / Low come from CNBC's quote service; if that fails, from the page's "Day High" / "Day Low"
+       stats. The box stays hidden when neither is available. */
+    function cnbcQuote() {
+        const SYM = decodeURIComponent(location.pathname.split('/quotes/')[1] || '').replace(/\/.*$/, '');
+        if (!SYM) return;
+
+        // 1) chart range -> 1D (retry while the chart loads; stop once 1D is picked or after 20s)
+        const t = Date.now();
+        (function pick1D() {
+            const b = [...document.querySelectorAll('button, a, li, span, div')]
+                .find(x => x.children.length === 0 && /^\s*1D\s*$/i.test(x.textContent) && x.offsetParent !== null);
+            if (b) {
+                const active = /active|selected/i.test(b.className + ' ' + (b.parentElement && b.parentElement.className)) ||
+                    b.getAttribute('aria-selected') === 'true' || b.getAttribute('aria-pressed') === 'true';
+                if (!active) b.click();
+                console.log('FT Auto Login: CNBC chart set to 1D');
+                return;
+            }
+            if (Date.now() - t < 20000) setTimeout(pick1D, 500);
+            else console.log('FT Auto Login: CNBC 1D button not found');
+        })();
+
+        // 2) daily High / Low box
+        const box = document.createElement('div');
+        Object.assign(box.style, {
+            position: 'fixed', right: '16px', top: '90px', zIndex: 99999, display: 'none',
+            padding: '8px 12px', borderRadius: '6px', background: 'rgba(0,0,0,.82)', color: '#fff',
+            font: '600 14px/1.5 sans-serif', boxShadow: '0 2px 6px rgba(0,0,0,.3)', pointerEvents: 'none'
+        });
+        (document.body || document.documentElement).appendChild(box);
+        const num = v => { const n = parseFloat(String(v == null ? '' : v).replace(/[^0-9.\-]/g, '')); return isFinite(n) && n > 0 ? n : null; };
+        const fmt = n => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        function show(hi, lo) {
+            if (hi == null && lo == null) { box.style.display = 'none'; return; }
+            box.innerHTML = '<div style="font-size:11px;opacity:.7">' + SYM + ' today</div>' +
+                '<div>High <span style="color:#66bb6a">' + (hi != null ? fmt(hi) : '—') + '</span></div>' +
+                '<div>Low&nbsp; <span style="color:#ef5350">' + (lo != null ? fmt(lo) : '—') + '</span></div>';
+            box.style.display = 'block';
+        }
+        // value next to a stats label such as "Day High" / "Day Low"
+        function fromPage(label) {
+            const re = new RegExp('^\\s*' + label + '\\s*$', 'i');
+            const el = [...document.querySelectorAll('span, div, dt, th, li, td')]
+                .find(x => x.children.length === 0 && re.test(x.textContent));
+            if (!el) return null;
+            let v = el.nextElementSibling;
+            if (!v && el.parentElement) v = el.parentElement.nextElementSibling;
+            return v ? num(v.textContent) : null;
+        }
+        function update() {
+            if (document.hidden) return;
+            GM_xmlhttpRequest({
+                method: 'GET', timeout: 8000,
+                url: 'https://quote.cnbc.com/quote-html-webservice/restQuote/symbolType/symbol?symbols=' +
+                    encodeURIComponent(SYM) + '&requestMethod=itv&noform=1&partnerId=2&fund=1&exthrs=1&output=json',
+                onload: r => {
+                    let q = null;
+                    try { q = JSON.parse(r.responseText).FormattedQuoteResult.FormattedQuote[0]; } catch (e) { }
+                    const hi = q && num(q.high), lo = q && num(q.low);
+                    if (hi != null || lo != null) show(hi, lo);
+                    else show(fromPage('Day High'), fromPage('Day Low'));
+                },
+                onerror: () => show(fromPage('Day High'), fromPage('Day Low')),
+                ontimeout: () => show(fromPage('Day High'), fromPage('Day Low'))
+            });
+        }
+        update();
+        setInterval(update, 15000);
+        document.addEventListener('visibilitychange', update);
+    }
 })();

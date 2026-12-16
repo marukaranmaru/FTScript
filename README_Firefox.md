@@ -107,7 +107,7 @@ Recommended (same as Chrome):
 ## STEP 6 - Check it works
 
 ```text
-  - FLogin logs in and opens all tabs, landing on Google Finance.
+  - FLogin logs in and opens all tabs, landing on the CNBC S&P 500 quote (1D chart, day High / Low).
   - Positions and Order Status tabs show the Auto-refresh button (bottom-left, ON).
   - The Positions page shows the positions box and the short-bid alert button.
   - The Options page shows the spread order panel with live bid/ask.
