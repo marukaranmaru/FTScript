@@ -201,6 +201,9 @@
     poll();
 
     let timer = null, badge = null, seeded = false, missingSince = 0, warned = false;
+    // Order Status button: automatic Telegram fill alerts ON / OFF (all tabs, stays until you click again).
+    // While OFF, fills are still recorded as seen, so turning it back ON does not send old fills.
+    const fillAlertOn = () => !GM_getValue('ftFillAlertOff', false);
 
     function check() {
         if (!onOrderStatus()) return;
@@ -208,7 +211,7 @@
         if (!table) {                                 // page not loading -> maybe logged out
             missingSince = missingSince || Date.now();
             if (!warned && Date.now() - missingSince > 60000) {
-                warned = true; sendTelegram('⚠ Firstrade Order Status not loading (logged out?). Fill alerts paused.');
+                warned = true; if (fillAlertOn()) sendTelegram('⚠ Firstrade Order Status not loading (logged out?). Fill alerts paused.');
             }
             return;
         }
@@ -219,7 +222,7 @@
             const key = o.id + '|' + o.status.join('/');
             if (seen[key]) continue;
             seen[key] = stamp;
-            if (seeded) sendTelegram(message(o));     // first pass only records fills that already existed
+            if (seeded && fillAlertOn()) sendTelegram(message(o));     // first pass only records fills that already existed
         }
         GM_setValue('ftSeenFills', seen);
         if (!seeded) { seeded = true; log('watching', orders.length, 'orders'); }
@@ -275,10 +278,33 @@
             document.body.appendChild(badge);
         }
         const ok = GM_getValue('tgToken', '') && GM_getValue('tgChat', '');
-        badge.textContent = ok ? '🔔 Telegram stop / close fill alerts ON · ' + txt : '🔕 Telegram not set – CLICK HERE to set it';
-        badge.style.background = ok ? '#1565c0' : '#b71c1c';
+        const on = fillAlertOn();
+        badge.textContent = !ok ? '🔕 Telegram not set – CLICK HERE to set it'
+            : (on ? '🔔 Telegram stop / close fill alerts ON · ' : '🔕 Telegram fill alerts OFF · ') + txt;
+        badge.style.background = !ok ? '#b71c1c' : on ? '#1565c0' : '#757575';
         badge.style.display = onOrderStatus() ? 'block' : 'none';
+        renderFillBtn();
     }
+
+    /* ---------- Order Status page: button to switch Telegram fill alerts on / off ---------- */
+    let fillBtn = null;
+    function renderFillBtn() {
+        if (!fillBtn) {
+            fillBtn = document.createElement('button');
+            Object.assign(fillBtn.style, { position: 'fixed', left: '16px', bottom: '98px', zIndex: 99999,
+                padding: '8px 12px', border: 'none', borderRadius: '6px', color: '#fff',
+                font: '600 13px sans-serif', cursor: 'pointer', boxShadow: '0 2px 6px rgba(0,0,0,.3)' });
+            fillBtn.title = 'Turn automatic Telegram fill alerts (stop / close orders) on or off. ' +
+                            'Stays as set, in every tab, until you click again. /commands still reply.';
+            fillBtn.onclick = () => { GM_setValue('ftFillAlertOff', fillAlertOn()); render(lastCheck ? 'last check ' + lastCheck : 'ready'); };
+            document.body.appendChild(fillBtn);
+        }
+        const on = fillAlertOn();
+        fillBtn.textContent = on ? '🔔 Telegram ON' : '🔕 Telegram OFF';
+        fillBtn.style.background = on ? '#2e7d32' : '#757575';
+        fillBtn.style.display = onOrderStatus() ? 'block' : 'none';
+    }
+    window.addEventListener('hashchange', renderFillBtn);
 
     /* ---------- Positions page: button to switch the short-leg bid alert on / off ---------- */
     let bidBtn = null;
