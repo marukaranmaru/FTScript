@@ -28,9 +28,9 @@ reach every PC automatically (Tampermonkey re-downloads the @require file).
 Open each link in Chrome. Tampermonkey shows an install page - click "Install".
 ```
 
-- **[Install FT Auto Login](https://raw.githubusercontent.com/marukaranmaru/FTScript/master/Tampermonkey/stub/ft_auto_login.user.js)** - one-click login, opens tabs, auto-refresh Positions / Order Status
-- **[Install FT Fill Alert](https://raw.githubusercontent.com/marukaranmaru/FTScript/master/Tampermonkey/stub/ft_fill_alert.user.js)** - Telegram alerts on fills + short-leg bid alert, /positions /orders /fills /ping
-- **[Install FT Home All](https://raw.githubusercontent.com/marukaranmaru/FTScript/master/Tampermonkey/stub/ft_home_all.user.js)** - Order Status, Positions and Place Order panels on the Home page
+- **[Install FT Auto Login](https://raw.githubusercontent.com/marukaranmaru/FTScript/master/Tampermonkey/stub/ft_auto_login.user.js)** - login only: one-click login, opens the tabs
+- **[Install FT Fill Alert](https://raw.githubusercontent.com/marukaranmaru/FTScript/master/Tampermonkey/stub/ft_fill_alert.user.js)** - Telegram only: alerts on fills + short-leg bid alert, /positions /orders /fills /ping
+- **[Install FT Home All](https://raw.githubusercontent.com/marukaranmaru/FTScript/master/Tampermonkey/stub/ft_home_all.user.js)** - everything on the pages: Order Status, Positions and Place Order cards on Home, CNBC 1D chart + High / Low
 
 ```text
 Check the Tampermonkey dashboard: all three should be listed and enabled.
@@ -71,7 +71,7 @@ Tampermonkey stores these values per PC - they do NOT copy over.
 
 ```text
   - FLogin logs in and opens all tabs.
-  - Positions and Order Status tabs auto-refresh; Order Status shows the Auto-refresh button (ON).
+  - Nothing is added to the Positions and Order Status pages; all cards are on Home.
   - Place Order panel on the Home page (how it works):
     SPX spot shows today's change next to it, e.g. "6850.12 ▲ +12.34 (+0.18%)":
     green when SPX is up today, red when down, black when flat or unknown.
@@ -120,7 +120,7 @@ Tampermonkey stores these values per PC - they do NOT copy over.
 Open https://invest.firstrade.com/cgi-bin/main#/cgi-bin/home - three panels, top to bottom:
 
   1) Order Status - today's orders: time, legs, price, status. Refreshes every second.
-  2) Positions    - copy of the box on the Positions page. On each sold leg:
+  2) Positions    - open positions. On each sold leg:
                       F = fill a Buy Close stop (not sent)
                       P = fill AND SEND it
   3) Place Order  - F, OK, P, loop, Auto.
@@ -135,9 +135,8 @@ Placing an order from Home:
 Good to know:
   - Home has no order form, so the script loads the Options page in a hidden frame.
     The first order, and every F / P on a sold leg, takes a few seconds longer for this.
-  - It is separate from the other scripts: its own copy of the code is in
-    Tampermonkey/code/ft_home_all.js. A change to ft_fill_alert.js does not
-    change Home, so make the same change there too if you want it.
+  - All page and card code is in Tampermonkey/code/ft_home_all.js. ft_auto_login.js is
+    login only and ft_fill_alert.js is Telegram only (incl. its ON / OFF button on Home).
   - New install: try F or OK with 1 contract first.
 ```
 

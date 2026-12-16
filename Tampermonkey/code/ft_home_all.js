@@ -1,9 +1,15 @@
-// FT Home All: the Home page with three panels
-//   1) Order Status   2) Positions (copy of the Positions page box)   3) Place Order (copy of the Options page panel)
-// Standalone: ft_order.js / ft_fill_alert.js are not needed and not changed. All ids here start with fth-.
-// The Place Order code is a copy of ft_order.js. Home has no order form, so it works on the real Firstrade
+// FT Home All: everything shown on the pages (Auto Login = login only, Fill Alert = Telegram only)
+//   Home page: Order Status, Positions and Place Order cards
+//   Nothing is added to Firstrade's other pages (Positions, Order Status, ...)
+//   CNBC .SPX page: 1D chart + day High / Low
+// All ids here start with fth-. Home has no order form, so Place Order works on the real Firstrade
 // Options page loaded in a frame: F$ = that page's jQuery, FW() = its window. $ = this (Home) page.
 (function () {
+    if (location.hostname.endsWith('cnbc.com')) {
+        if (window.top !== window) return;
+        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', cnbcQuote); else cnbcQuote();
+        return;
+    }
     const FRAME = 'fth-order-frame';
     if (window.top !== window) {
         if (!window.name.startsWith(FRAME)) return;
@@ -22,7 +28,7 @@
 
     function main() {
     /* ================= SETTINGS ================= */
-    const BUILD = 64;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
+    const BUILD = 65;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
     const ROOT = 'SPXW';
     const DISTANCE = 50;        // short strike distance from SPX spot
     const WIDTH = 20;           // main spread width (long = short -/+ 20), changed with wide ▲▼
@@ -1605,7 +1611,7 @@
         finally { ordersBusy = false; refreshActivity('orders', false); }
     }
 
-    /* ---------- 2) Positions panel (copy of the box on the Positions page) ---------- */
+    /* ---------- 2) Positions panel ---------- */
     function parsePositions(doc) {
         const pos = [...doc.querySelectorAll('tr')].filter(tr => tr.querySelector('td.streaming43')).map(tr => {
             const c = cls => txt(tr.querySelector('td.' + cls)), raw = txt(tr.querySelector('td.streaming52 a') || tr.querySelector('td'));
@@ -2725,5 +2731,94 @@
     }
     window.addEventListener('hashchange', toggle);
     toggle();
+    }
+
+    /* CNBC quote page: switch the chart to 1D and show the day's High / Low in a small box.
+       High / Low come from CNBC's quote service; if that fails, from the page's "Day High" / "Day Low"
+       stats. The box stays hidden when neither is available. */
+    function cnbcQuote() {
+        const SYM = decodeURIComponent(location.pathname.split('/quotes/')[1] || '').replace(/\/.*$/, '');
+        if (!SYM) return;
+
+        // 1) chart range -> 1D (retry while the chart loads; stop once 1D is picked or after 20s)
+        const t = Date.now();
+        (function pick1D() {
+            const b = [...document.querySelectorAll('button, a, li, span, div')]
+                .find(x => x.children.length === 0 && /^\s*1D\s*$/i.test(x.textContent) && x.offsetParent !== null);
+            if (b) {
+                const active = /active|selected/i.test(b.className + ' ' + (b.parentElement && b.parentElement.className)) ||
+                    b.getAttribute('aria-selected') === 'true' || b.getAttribute('aria-pressed') === 'true';
+                if (!active) b.click();
+                console.log('FT Home All: CNBC chart set to 1D');
+                return;
+            }
+            if (Date.now() - t < 60000) setTimeout(pick1D, 500);
+            else console.log('FT Home All: CNBC 1D button not found');
+        })();
+
+        // 2) daily High / Low box
+        const box = document.createElement('div');
+        Object.assign(box.style, {
+            position: 'fixed', right: '16px', top: '90px', zIndex: 99999, display: 'none',
+            padding: '8px 12px', borderRadius: '6px', background: 'rgba(0,0,0,.82)', color: '#fff',
+            font: '600 14px/1.5 sans-serif', boxShadow: '0 2px 6px rgba(0,0,0,.3)', pointerEvents: 'none'
+        });
+        (document.body || document.documentElement).appendChild(box);
+        const num = v => { const n = parseFloat(String(v == null ? '' : v).replace(/[^0-9.\-]/g, '')); return isFinite(n) && n > 0 ? n : null; };
+        const fmt = n => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        let got = false;
+        function show(hi, lo) {
+            if (hi == null && lo == null) {          // nothing yet: say so (then hide if still nothing after 30 s)
+                if (got) return;
+                box.innerHTML = '<div style="font-size:11px;opacity:.7">' + SYM + ' today</div><div>High / Low: loading…</div>';
+                box.style.display = Date.now() - t < 30000 ? 'block' : 'none';
+                return;
+            }
+            got = true;
+            box.innerHTML = '<div style="font-size:11px;opacity:.7">' + SYM + ' today</div>' +
+                '<div>High <span style="color:#66bb6a">' + (hi != null ? fmt(hi) : '—') + '</span></div>' +
+                '<div>Low&nbsp; <span style="color:#ef5350">' + (lo != null ? fmt(lo) : '—') + '</span></div>';
+            box.style.display = 'block';
+        }
+        // value next to a stats label such as "Day High" / "Day Low"
+        function fromPage(label) {
+            const re = new RegExp('^\\s*' + label + '\\s*$', 'i');
+            const el = [...document.querySelectorAll('span, div, dt, th, li, td')]
+                .find(x => x.children.length === 0 && re.test(x.textContent));
+            if (!el) return null;
+            let v = el.nextElementSibling;
+            if (!v && el.parentElement) v = el.parentElement.nextElementSibling;
+            return v ? num(v.textContent) : null;
+        }
+        // "Day Range" / "Today's Range" written as "low - high"
+        function rangeFromPage() {
+            const el = [...document.querySelectorAll('span, div, dt, th, li, td')]
+                .find(x => x.children.length === 0 && /^\s*(day'?s?|today'?s)\s+range\s*$/i.test(x.textContent));
+            let v = el && (el.nextElementSibling || (el.parentElement && el.parentElement.nextElementSibling));
+            const m = v && v.textContent.match(/([\d,]+\.?\d*)\s*[-–]\s*([\d,]+\.?\d*)/);
+            return m ? [num(m[2]), num(m[1])] : [null, null];
+        }
+        function fromPageBoth() {
+            const hi = fromPage('(Day|Today\'?s) High'), lo = fromPage('(Day|Today\'?s) Low');
+            if (hi != null || lo != null) return show(hi, lo);
+            const r = rangeFromPage(); show(r[0], r[1]);
+        }
+        function update() {
+            if (document.hidden) return;
+            fetch('https://quote.cnbc.com/quote-html-webservice/restQuote/symbolType/symbol?symbols=' +
+                encodeURIComponent(SYM) + '&requestMethod=itv&noform=1&partnerId=2&fund=1&exthrs=1&output=json',
+                { credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(8000) })
+                .then(r => r.json())
+                .then(j => {
+                    const q = j.FormattedQuoteResult.FormattedQuote[0], hi = num(q.high), lo = num(q.low);
+                    if (hi != null || lo != null) show(hi, lo); else fromPageBoth();
+                })
+                .catch(fromPageBoth);
+        }
+        show(null, null);
+        update();
+        setTimeout(update, 5000);
+        setInterval(update, 15000);
+        document.addEventListener('visibilitychange', update);
     }
 })();

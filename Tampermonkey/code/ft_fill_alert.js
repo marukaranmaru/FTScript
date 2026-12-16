@@ -1,3 +1,4 @@
+// FT Fill Alert: Telegram only - alerts, /commands and the Telegram ON / OFF button on the Home Order Status card. Page features live in ft_home_all.js.
 (function () {
     if (window.top !== window) return;   // not inside the hidden order frame (FT Home All order frame)
     /* ================= SETTINGS ================= */
@@ -42,7 +43,7 @@
             onerror: e => { log('Telegram network error', e); if (done) done(false, 'network error (allow api.telegram.org in Tampermonkey?)'); }
         });
     }
-    GM_registerMenuCommand('Set Telegram bot', () => { if (askTelegram()) { sendTelegram('🔔 Firstrade fill alerts connected'); render('ready'); } });
+    GM_registerMenuCommand('Set Telegram bot', () => { if (askTelegram()) { sendTelegram('🔔 Firstrade fill alerts connected'); } });
     GM_registerMenuCommand('Send test Telegram message', () => sendTelegram('🔔 Test from FT Fill Alert'));
 
     /* ---------- read the Order Status table ---------- */
@@ -201,11 +202,11 @@
     });
     poll();
 
-    let timer = null, badge = null, seeded = false, missingSince = 0, warned = false;
-    // Order Status button: automatic Telegram fill alerts ON / OFF (all tabs, stays until you click again).
+    let timer = null, seeded = false, missingSince = 0, warned = false;
+    // Automatic Telegram fill alerts ON / OFF, button on Home (all tabs, stays until you click again).
     // While OFF, fills are still recorded as seen, so turning it back ON does not send old fills.
     const fillAlertOn = () => !GM_getValue('ftFillAlertOff', false);
-    // both ON / OFF buttons use this; a Telegram message confirms every switch (the OFF one too)
+    // a Telegram message confirms every switch (the OFF one too)
     // the clicked button shows the result for a few seconds: "✓ sent" or "✖ <why>"
     function toggleFillAlert(btn) {
         // bot not set yet (or lost after a reinstall): ask for it right here instead of switching
@@ -246,7 +247,6 @@
         GM_setValue('ftSeenFills', seen);
         if (!seeded) { seeded = true; log('watching', orders.length, 'orders'); }
         lastCheck = etNow().toTimeString().slice(0, 8);
-        render('last check ' + lastCheck);
     }
 
     /* ---------- short-leg bid alert: any sold option whose bid goes above SHORT_BID_ALERT ---------- */
@@ -281,50 +281,11 @@
             const r = document.querySelector('#maincontent a.but_refresh, a.but_refresh');
             if (r) r.click();
             checkShortBids();
-        } else render('market closed – not polling');
-    }
-
-    function render(txt) {
-        if (!badge) {
-            badge = document.createElement('div');
-            Object.assign(badge.style, { position: 'fixed', left: '16px', bottom: '60px', zIndex: 99999,
-                background: '#1565c0', color: '#fff', padding: '6px 10px', borderRadius: '6px',
-                font: '600 12px sans-serif', boxShadow: '0 2px 6px rgba(0,0,0,.3)' });
-            badge.style.cursor = 'pointer';
-            badge.title = 'Click to set / change Telegram bot token and chat ID';
-            badge.onclick = () => { if (askTelegram()) { sendTelegram('🔔 Firstrade fill alerts connected'); render('ready'); } };
-            document.body.appendChild(badge);
         }
-        const ok = GM_getValue('tgToken', '') && GM_getValue('tgChat', '');
-        const on = fillAlertOn();
-        badge.textContent = !ok ? '🔕 Telegram not set – CLICK HERE to set it'
-            : (on ? '🔔 Telegram stop / close fill alerts ON · ' : '🔕 Telegram fill alerts OFF · ') + txt;
-        badge.style.background = !ok ? '#b71c1c' : on ? '#1565c0' : '#757575';
-        badge.style.display = onOrderStatus() ? 'block' : 'none';
-        renderFillBtn();
     }
 
-    /* ---------- Order Status page: button to switch Telegram fill alerts on / off ---------- */
-    let fillBtn = null;
-    function renderFillBtn() {
-        if (!fillBtn) {
-            fillBtn = document.createElement('button');
-            Object.assign(fillBtn.style, { position: 'fixed', left: '16px', bottom: '98px', zIndex: 99999,
-                padding: '8px 12px', border: 'none', borderRadius: '6px', color: '#fff',
-                font: '600 13px sans-serif', cursor: 'pointer', boxShadow: '0 2px 6px rgba(0,0,0,.3)' });
-            fillBtn.title = 'Turn automatic Telegram fill alerts (stop / close orders) on or off. ' +
-                            'Stays as set, in every tab, until you click again. /commands still reply.';
-            fillBtn.onclick = () => { toggleFillAlert(fillBtn); render(lastCheck ? 'last check ' + lastCheck : 'ready'); };
-            document.body.appendChild(fillBtn);
-        }
-        const on = fillAlertOn();
-        if (!flashing(fillBtn)) fillBtn.textContent = on ? '🔔 Telegram ON' : '🔕 Telegram OFF';
-        fillBtn.style.background = on ? '#2e7d32' : '#757575';
-        fillBtn.style.display = onOrderStatus() ? 'block' : 'none';
-    }
-    window.addEventListener('hashchange', renderFillBtn);
-
-    /* ---------- same Telegram ON / OFF button inside the Order Status card on the Home page (FT Home All panel) ---------- */
+    /* ---------- Telegram ON / OFF button inside the Order Status card on the Home page (FT Home All panel).
+       Nothing is shown on the Order Status page itself. ---------- */
     function renderCardBtn() {
         const hd = document.querySelector('#fth-box-orders .fth-hd');
         if (!hd) return;
@@ -334,8 +295,8 @@
             b.type = 'button'; b.id = 'fth-tg';
             Object.assign(b.style, { marginLeft: '8px', height: '16px', padding: '0 7px', borderRadius: '3px', cursor: 'pointer',
                 font: '700 11px/14px sans-serif', verticalAlign: '1px', border: '1px solid' });
-            b.title = 'Telegram fill alerts (stop / close orders) on or off. Same switch as the button on the Order Status page.';
-            b.onclick = e => { e.stopPropagation(); toggleFillAlert(b); if (badge) render(lastCheck ? 'last check ' + lastCheck : 'ready'); };
+            b.title = 'Telegram fill alerts (stop / close orders) on or off.';
+            b.onclick = e => { e.stopPropagation(); toggleFillAlert(b); };
             hd.appendChild(b);
         }
         const on = fillAlertOn();
@@ -344,48 +305,14 @@
         b.textContent = on ? '🔔 Telegram ON' : '🔕 Telegram OFF';
         b.style.color = on ? '#2e7d32' : '#78909c';
     }
-    setInterval(() => { renderCardBtn(); if (fillBtn && onOrderStatus()) renderFillBtn(); }, 1000);   // panel is built later; other tabs may switch it
-
-    const onPositions = () => location.hash.includes('acctpositions');
-
-    /* ---------- Positions page: text block with the current positions (read from this page, every second) ---------- */
-    let posBox = null;
-    function renderPosBox() {
-        if (!onPositions()) { if (posBox) posBox.style.display = 'none'; return; }
-        if (!posBox) {
-            posBox = document.createElement('div');
-            Object.assign(posBox.style, { position: 'fixed', left: '16px', bottom: '104px', zIndex: 99999, background: '#fff',
-                border: '2px solid #1565c0', borderRadius: '8px', padding: '8px 12px', width: '420px', boxSizing: 'border-box',
-                font: '12px Consolas, Menlo, monospace', color: '#222', boxShadow: '0 2px 10px rgba(0,0,0,.3)',
-                whiteSpace: 'pre', maxHeight: '45vh', overflowY: 'auto' });
-            document.body.appendChild(posBox);
-        }
-        posBox.style.display = 'block';
-        const { pos, totals } = parsePositions(document);
-        const esc = t => String(t).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
-        const plCol = v => /^\+/.test(v) ? '#1b5e20' : /^-/.test(v) ? '#b71c1c' : '#222';
-        const pad = (t, n) => esc(String(t).padEnd(n));
-        let html = `<div style="font:700 13px sans-serif;color:#1565c0;margin-bottom:4px">Positions · ${etNow().toTimeString().slice(0, 8)} ET</div>`;
-        if (!pos.length) html += 'No open positions.';
-        else {
-            html += `<span style="color:#777">${pad('Symbol', 12)}${pad('Qty', 5)}${pad('Cost', 6)}${pad('Bid', 6)}${pad('Ask', 6)}P/L</span>\n`;
-            for (const p of pos)
-                html += `${pad(p.sym, 12)}<b style="color:${Number(p.qty) < 0 ? '#b71c1c' : '#1b5e20'}">${pad(p.qty, 5)}</b>` +
-                        `${pad(p.cost, 6)}${pad(p.bid, 6)}${pad(p.ask, 6)}<b style="color:${plCol(p.pl)}">${esc(p.pl)}</b>` + '\n';
-            for (const t of totals)
-                html += `\n<b>${esc(t.name)}</b>  P/L <b style="color:${plCol(t.pl)}">${esc(t.pl)}</b> · day ${esc(t.day)} · MV ${esc(t.mv)}`;
-        }
-        posBox.innerHTML = html;
-    }
-    window.addEventListener('hashchange', renderPosBox);
-    setInterval(renderPosBox, 1000);
+    setInterval(renderCardBtn, 1000);   // panel is built later; other tabs may switch it
 
     function toggle() {
         clearInterval(timer); timer = null;
         if (onOrderStatus()) {
-            seeded = false; render('starting…'); setTimeout(check, 1500);
+            seeded = false; setTimeout(check, 1500);
             timer = setInterval(tick, CHECK_MS);
-        } else if (badge) badge.style.display = 'none';
+        }
     }
     window.addEventListener('hashchange', toggle);
     toggle();

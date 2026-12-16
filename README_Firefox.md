@@ -52,9 +52,9 @@ the scripts install but never run on Firstrade.
 Open each link in Firefox. Tampermonkey shows an install page - click "Install".
 ```
 
-- **[Install FT Auto Login](https://raw.githubusercontent.com/marukaranmaru/FTScript/master/Tampermonkey/stub/ft_auto_login.user.js)** - one-click login, opens tabs, auto-refresh Positions / Order Status
-- **[Install FT Fill Alert](https://raw.githubusercontent.com/marukaranmaru/FTScript/master/Tampermonkey/stub/ft_fill_alert.user.js)** - Telegram alerts on fills + short-leg bid alert, /positions /orders /fills /ping
-- **[Install FT Home All](https://raw.githubusercontent.com/marukaranmaru/FTScript/master/Tampermonkey/stub/ft_home_all.user.js)** - Order Status, Positions and Place Order panels on the Home page
+- **[Install FT Auto Login](https://raw.githubusercontent.com/marukaranmaru/FTScript/master/Tampermonkey/stub/ft_auto_login.user.js)** - login only: one-click login, opens the tabs
+- **[Install FT Fill Alert](https://raw.githubusercontent.com/marukaranmaru/FTScript/master/Tampermonkey/stub/ft_fill_alert.user.js)** - Telegram only: alerts on fills + short-leg bid alert, /positions /orders /fills /ping
+- **[Install FT Home All](https://raw.githubusercontent.com/marukaranmaru/FTScript/master/Tampermonkey/stub/ft_home_all.user.js)** - everything on the pages: Order Status, Positions and Place Order cards on Home, CNBC 1D chart + High / Low
 
 ```text
 If a link shows plain code instead of the install page:
@@ -88,7 +88,7 @@ Recommended (same as Chrome):
 
 3. FT Fill Alert:
    - Open Firstrade, then Tampermonkey icon -> FT Fill Alert -> "Set Telegram bot".
-     (Or click the Telegram badge at the bottom-left of the Firstrade page.)
+     (Or click the Telegram button on the Order Status card on Home.)
    - Enter the bot token and chat ID (from your telegram_config.txt).
    - You should get "Firstrade fill alerts connected" in Telegram.
    - If Tampermonkey asks to allow a cross-origin request to api.telegram.org,
@@ -107,8 +107,7 @@ Recommended (same as Chrome):
 
 ```text
   - FLogin logs in and opens all tabs, landing on the CNBC S&P 500 quote (1D chart, day High / Low).
-  - Positions and Order Status tabs auto-refresh; Order Status shows the Auto-refresh button (bottom-left, ON).
-  - The Positions page shows the positions box.
+  - Nothing is added to the Positions and Order Status pages; all cards are on Home.
   - The Home page shows the three FT Home All panels (how to use them: README.md).
   - Telegram test message arrives (FT Fill Alert -> "Send test Telegram message").
 ```
@@ -117,7 +116,7 @@ Recommended (same as Chrome):
 
 ```text
   - Background tabs: Firefox slows timers in tabs you haven't looked at for a
-    while. Auto-refresh and alerts still run, but can lag by a few seconds.
+    while. Home's auto refresh and the alerts still run, but can lag by a few seconds.
     For the Order Status tab that sends alerts, keeping it in its own window
     (not minimized) keeps it on time.
   - Keep Firefox up to date (Menu -> Help -> About Firefox).
