@@ -28,7 +28,7 @@
 
     function main() {
     /* ================= SETTINGS ================= */
-    const BUILD = 67;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
+    const BUILD = 68;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
     const ROOT = 'SPXW';
     const DISTANCE = 50;        // short strike distance from SPX spot
     const WIDTH = 20;           // main spread width (long = short -/+ 20), changed with wide ▲▼
@@ -2777,26 +2777,41 @@
         const SYM = decodeURIComponent(location.pathname.split('/quotes/')[1] || '').replace(/\/.*$/, '');
         if (!SYM) return;
 
-        // 1) chart range -> 1D. A click made while the chart is still loading can get lost, so click again a few
-        //    times until 1D shows as selected. Stops as soon as you click anything yourself.
+        // 1) chart range -> 1D. Uses the range row (1D 5D 1M ... ALL), not the candle-size "1D" menu above the chart.
+        //    CNBC loads the chart late and then sets 1Y, so for the first minute 1D is clicked again whenever it isn't
+        //    the highlighted one. Stops once 1D has stayed highlighted, or as soon as you pick a range yourself.
         const t = Date.now();
-        let clicks = 0, userClicked = false;
-        document.addEventListener('click', e => { if (e.isTrusted) userClicked = true; }, true);
+        let userPicked = false, held = 0;
+        const leaf = (root, label) => [...root.querySelectorAll('*')].find(x => x.children.length === 0 &&
+            x.textContent.trim().toUpperCase() === label && x.getClientRects().length);
+        function rangeRow() {                          // smallest element holding all of these labels
+            let e = leaf(document, 'YTD');
+            while (e && e !== document.body && !['1D', '5D', '5Y'].every(l => leaf(e, l))) e = e.parentElement;
+            return e && e !== document.body ? e : null;
+        }
+        // how a range button looks, from its text up to the row: the selected one differs from the others
+        const look = (row, label) => { let out = '';
+            for (let e = leaf(row, label); e && e !== row; e = e.parentElement) { const cs = getComputedStyle(e);
+                out += [cs.backgroundColor, cs.color, cs.borderBottomColor, cs.borderBottomWidth, cs.fontWeight].join() + '|'; }
+            return out; };
+        function is1D(row) {
+            const others = ['5D', '1M', '3M', '6M', 'YTD', '1Y', '5Y', 'ALL'].filter(l => leaf(row, l)).map(l => look(row, l));
+            return others.every(x => x === others[0]) && look(row, '1D') !== others[0];
+        }
+        function press(el) {
+            const r = el.getBoundingClientRect(), o = { bubbles: true, cancelable: true, composed: true, button: 0, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
+            el.dispatchEvent(new PointerEvent('pointerdown', { ...o, isPrimary: true })); el.dispatchEvent(new MouseEvent('mousedown', o));
+            el.dispatchEvent(new PointerEvent('pointerup', { ...o, isPrimary: true })); el.dispatchEvent(new MouseEvent('mouseup', o));
+            el.click();
+        }
+        document.addEventListener('click', e => { const row = e.isTrusted && rangeRow(); if (row && row.contains(e.target)) userPicked = true; }, true);
         (function pick1D() {
-            if (userClicked) return;
-            const b = [...document.querySelectorAll('button, a, li, span, div')]
-                .find(x => x.children.length === 0 && /^\s*1D\s*$/i.test(x.textContent) && x.offsetParent !== null);
-            if (b) {
-                const el = b.closest('button, a, li') || b;
-                const active = [b, el, el.parentElement].some(x => x && (/(^|[-_\s])(is)?(active|selected)/i.test(x.getAttribute('class') || '') ||
-                    x.getAttribute('aria-selected') === 'true' || x.getAttribute('aria-pressed') === 'true'));
-                if (active && clicks) return console.log('FT Home All: CNBC chart set to 1D');
-                b.click();
-                if (++clicks >= 4) return;
-                return setTimeout(pick1D, 1500);
-            }
-            if (Date.now() - t < 60000) setTimeout(pick1D, 500);
-            else console.log('FT Home All: CNBC 1D button not found');
+            if (userPicked) return;
+            const row = rangeRow();
+            if (row && is1D(row)) { if (++held >= 8) return console.log('FT Home All: CNBC chart set to 1D'); }
+            else if (row) { held = 0; press(leaf(row, '1D')); }
+            if (Date.now() - t < 60000) setTimeout(pick1D, 1000);
+            else console.log('FT Home All: CNBC 1D ' + (row ? 'click had no effect' : 'button not found'));
         })();
 
         // 2) day High / Low + 52-week range box
