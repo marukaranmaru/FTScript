@@ -54,7 +54,7 @@ Open each link in Firefox. Tampermonkey shows an install page - click "Install".
 
 - **[Install FT Auto Login](https://raw.githubusercontent.com/marukaranmaru/FTScript/master/Tampermonkey/stub/ft_auto_login.user.js)** - login only: one-click login, opens the tabs
 - **[Install FT Fill Alert](https://raw.githubusercontent.com/marukaranmaru/FTScript/master/Tampermonkey/stub/ft_fill_alert.user.js)** - Telegram only: alerts on fills + short-leg bid alert, /positions /orders /fills /ping
-- **[Install FT Home All](https://raw.githubusercontent.com/marukaranmaru/FTScript/master/Tampermonkey/stub/ft_home_all.user.js)** - everything on the pages: Order Status, Positions and Place Order cards on Home, CNBC 1D chart + day High / Low + 52-week range
+- **[Install FT Home All](https://raw.githubusercontent.com/marukaranmaru/FTScript/master/Tampermonkey/stub/ft_home_all.user.js)** - everything on the pages: Order Status, Positions and Place Order cards on Home, CNBC 1D chart + day High / Low
 
 ```text
 If a link shows plain code instead of the install page:
@@ -106,7 +106,7 @@ Recommended (same as Chrome):
 ## STEP 6 - Check it works
 
 ```text
-  - FLogin logs in and opens all tabs, landing on the CNBC S&P 500 quote (1D chart, day High / Low, 52-week range).
+  - FLogin logs in and opens all tabs, landing on the CNBC S&P 500 quote (1D chart, day High / Low).
   - Positions and Order Status pages: only an Auto-refresh ON / OFF button (bottom-left, every second).
     OFF does not stop the Telegram alerts. All cards are on Home.
   - The Home page shows the three FT Home All panels (how to use them: README.md).

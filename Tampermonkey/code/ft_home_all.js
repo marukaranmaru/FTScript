@@ -1,7 +1,7 @@
 // FT Home All: everything shown on the pages (Auto Login = login only, Fill Alert = Telegram only)
 //   Home page: Order Status, Positions and Place Order cards
 //   Positions and Order Status pages: only an Auto-refresh ON / OFF button
-//   CNBC .SPX page: 1D chart + day High / Low + 52-week range
+//   CNBC .SPX page: 1D chart + day High / Low
 // All ids here start with fth-. Home has no order form, so Place Order works on the real Firstrade
 // Options page loaded in a frame: F$ = that page's jQuery, FW() = its window. $ = this (Home) page.
 (function () {
@@ -28,7 +28,7 @@
 
     function main() {
     /* ================= SETTINGS ================= */
-    const BUILD = 70;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
+    const BUILD = 71;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
     const ROOT = 'SPXW';
     const DISTANCE = 50;        // short strike distance from SPX spot
     const WIDTH = 20;           // main spread width (long = short -/+ 20), changed with wide ▲▼
@@ -2787,7 +2787,7 @@
     toggle();
     }
 
-    /* CNBC quote page: switch the chart to 1D and show the day's High / Low and the 52-week range next to the index's change.
+    /* CNBC quote page: switch the chart to 1D and show the day's High / Low next to the index's change.
        Numbers come from CNBC's quote service; whatever it doesn't give is read from the page's own stats.
        The box stays hidden when nothing is available. */
     function cnbcQuote() {
@@ -2831,7 +2831,7 @@
             else console.log('FT Home All: CNBC 1D ' + (row ? 'click had no effect' : 'button not found'));
         })();
 
-        // 2) day High / Low + 52-week range box, just to the right of the index's change, e.g. "+40.66 (+0.59%)"
+        // 2) day High / Low box, just to the right of the index's change, e.g. "+40.66 (+0.59%)"
         const box = document.createElement('div');
         Object.assign(box.style, {
             position: 'absolute', left: '0', top: '0', zIndex: 10, display: 'none', gap: '18px', whiteSpace: 'nowrap',
@@ -2855,16 +2855,11 @@
             if (!anchor || !anchor.isConnected || !CHANGE.test(anchor.textContent.trim())) anchor = findChange();
             if (!anchor && Date.now() - t < 10000) return;             // price not drawn yet
             box.style.display = 'flex';
-            const wk = box.querySelector('[data-wk]'); wk.style.display = '';
             let x, y;
             if (anchor) {
                 const range = document.createRange(); range.selectNodeContents(anchor);
                 const a = range.getBoundingClientRect(), b = box.getBoundingClientRect();
                 x = a.right + 16; y = a.top + a.height / 2 - b.height / 2;
-                // not enough room before CNBC's own "52 week range": leave our copy of it out
-                const own = labelEl('52[\\s-]*(?:Week|Wk|W) Range'), o = own && own.getBoundingClientRect();
-                const limit = o && o.left > x && Math.abs(o.top - a.top) < 120 ? o.left : document.documentElement.clientWidth;
-                if (x + b.width > limit - 8) wk.style.display = 'none';
             } else { x = document.documentElement.clientWidth - box.offsetWidth - 16; y = 90 - scrollY; }   // change not found: top right corner
             const b = box.getBoundingClientRect(), dx = x - b.left, dy = y - b.top;
             if (Math.abs(dx) > .5) box.style.left = parseFloat(box.style.left) + dx + 'px';
@@ -2874,15 +2869,14 @@
         const fmt = n => n == null ? '—' : n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
         const small = txt => '<div style="font-size:11px;opacity:.7">' + txt + '</div>';
         const line = (name, n, col) => '<div style="display:flex;justify-content:space-between;gap:8px"><span>' + name + '</span><span style="color:' + col + '">' + fmt(n) + '</span></div>';
-        const part = (title, hi, lo, attr = '') => '<div' + attr + '>' + small(title) + line('High', hi, '#00804c') + line('Low', lo, '#c62828') + '</div>';
-        const last = { hi: null, lo: null, yhi: null, ylo: null };       // a missed read keeps the last known number
+        const last = { hi: null, lo: null };       // a missed read keeps the last known number
         function show(v) {
             for (const k in last) if (v[k] != null) last[k] = v[k];
             hasData = Object.values(last).some(x => x != null);
-            box.innerHTML = part('Today', last.hi, last.lo) + part('52 weeks', last.yhi, last.ylo, ' data-wk');
+            box.innerHTML = '<div>' + small('Today') + line('High', last.hi, '#00804c') + line('Low', last.lo, '#c62828') + '</div>';
             place();
         }
-        // the text next to a stats label such as "Day High" / "52 Week Range"
+        // the text next to a stats label such as "Day High" / "Day Range"
         function labelEl(label) {
             const re = new RegExp('^\\s*' + label + '\\s*$', 'i');
             return [...document.querySelectorAll('span, div, dt, th, li, td')]
@@ -2903,8 +2897,8 @@
             return [hi, lo];
         }
         function fromPage() {
-            const [hi, lo] = pair("(?:Day'?s?|Today'?s)"), [yhi, ylo] = pair('52[\\s-]*(?:Week|Wk|W)');
-            return { hi, lo, yhi, ylo };
+            const [hi, lo] = pair("(?:Day'?s?|Today'?s)");
+            return { hi, lo };
         }
         async function update() {
             if (document.hidden) return;
@@ -2913,9 +2907,8 @@
                 const j = await (await fetch('https://quote.cnbc.com/quote-html-webservice/restQuote/symbolType/symbol?symbols=' +
                     encodeURIComponent(SYM) + '&requestMethod=itv&noform=1&partnerId=2&fund=1&exthrs=1&output=json',
                     { credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(8000) })).json();
-                const q = j.FormattedQuoteResult.FormattedQuote[0], fd = q.FundamentalData || {};
+                const q = j.FormattedQuoteResult.FormattedQuote[0];
                 v.hi = num(q.high) ?? v.hi; v.lo = num(q.low) ?? v.lo;
-                v.yhi = num(fd.yrhiprice) ?? v.yhi; v.ylo = num(fd.yrloprice) ?? v.ylo;
             } catch (e) { console.log('FT Home All: CNBC quote service not available, using the page', e); }
             show(v);
         }
