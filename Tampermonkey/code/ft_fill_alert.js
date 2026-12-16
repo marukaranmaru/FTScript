@@ -208,6 +208,11 @@
     // both ON / OFF buttons use this; a Telegram message confirms every switch (the OFF one too)
     // the clicked button shows the result for a few seconds: "✓ sent" or "✖ <why>"
     function toggleFillAlert(btn) {
+        // bot not set yet (or lost after a reinstall): ask for it right here instead of switching
+        if (!GM_getValue('tgToken', '') || !GM_getValue('tgChat', '')) {
+            if (askTelegram()) sendTelegram('🔔 Firstrade fill alerts connected');
+            return;
+        }
         const on = !fillAlertOn();
         GM_setValue('ftFillAlertOff', !on);
         const flash = (txt, col) => { if (!btn) return; btn.dataset.flash = Date.now() + 4000; btn.textContent = txt; if (btn.id === 'fth-tg') btn.style.color = col; };
