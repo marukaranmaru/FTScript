@@ -2,7 +2,7 @@
 (function () {
     if (window.top !== window) return;   // not inside the hidden order frame (FT Home All order frame)
     /* ================= SETTINGS ================= */
-    const CHECK_MS = 1000;          // how often to refresh Order Status and look for new fills
+    const CHECK_MS = 1000;          // how often to read the orders and look for new fills
     const ACTIVE_FROM = 925;        // only poll between 9:25 and 16:30 ET, Mon-Fri
     const ACTIVE_TO = 1630;
     const SHORT_BID_ALERT = 0.50;   // Telegram when a SOLD leg's bid goes above this
@@ -46,7 +46,8 @@
     GM_registerMenuCommand('Set Telegram bot', () => { if (askTelegram()) { sendTelegram('🔔 Firstrade fill alerts connected'); } });
     GM_registerMenuCommand('Send test Telegram message', () => sendTelegram('🔔 Test from FT Fill Alert'));
 
-    /* ---------- read the Order Status table ---------- */
+    /* ---------- read the Order Status table (fetched in the background: the page on screen is not touched,
+       so its Auto-refresh button can be OFF without stopping the alerts) ---------- */
     const lines = td => td ? td.innerHTML.split(/<br\s*\/?>/i)
         .map(h => h.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').trim()) : [];
     // "SPXW 12/04/2026 7355.00 Call" -> "SPXW 7355C"
@@ -57,8 +58,13 @@
     const isStopOrClose = o => /stop/i.test(o.type) ||
         o.tx.some(t => /close|\bBTC\b|\bSTC\b/i.test(t));
 
-    function readOrders() {
-        const rows = document.querySelectorAll('#order_status tbody tr[id]');
+    async function fetchOrders() {                      // null = not the Order Status page (logged out?)
+        const r = await fetch('/cgi-bin/orderstatus', { credentials: 'same-origin', cache: 'no-store' });
+        const doc = new DOMParser().parseFromString(await r.text(), 'text/html');
+        return doc.querySelector('#order_status') ? readOrders(doc) : null;
+    }
+    function readOrders(doc) {
+        const rows = doc.querySelectorAll('#order_status tbody tr[id]');
         return [...rows].map(tr => {
             const td = tr.querySelectorAll('td');
             const status = [...td[8].querySelectorAll('div')].map(d => d.textContent.replace(/\s+/g, ' ').trim()).filter(Boolean);
@@ -110,15 +116,13 @@
        Only messages from YOUR chat ID are obeyed. Read-only: nothing here places or cancels orders.
        ===================================================================== */
     const isFinal = o => /bought|sold|filled|cancel|reject|expire/i.test(o.status.join(' '));
-    const sleep = ms => new Promise(r => setTimeout(r, ms));
     const nowET = () => etNow().toTimeString().slice(0, 8);
     let lastCheck = '';
 
-    async function freshOrders() {                      // refresh Order Status, then read it
-        const r = document.querySelector('a.but_refresh');
-        if (r) { r.click(); await sleep(2500); }
-        if (!document.querySelector('#order_status')) throw new Error('Order Status not loaded (logged out?)');
-        return readOrders();
+    async function freshOrders() {
+        const orders = await fetchOrders();
+        if (!orders) throw new Error('Order Status not loaded (logged out?)');
+        return orders;
     }
     const orderLine = o => o.tx.map((tx, i) => `${tx.toUpperCase()} ${o.qty[i] || ''} ${o.sym[i] || ''}`).join(' / ') +
         ` · ${o.type}${o.price ? ' ' + o.price : ''} ${o.dur} · ${o.status.join(' / ')}`;
@@ -225,10 +229,14 @@
     }
     const flashing = b => b && Number(b.dataset.flash || 0) > Date.now();
 
-    function check() {
-        if (!onOrderStatus()) return;
-        const table = document.querySelector('#order_status');
-        if (!table) {                                 // page not loading -> maybe logged out
+    let checking = false;
+    async function check() {
+        if (checking || !onOrderStatus()) return;
+        checking = true;
+        let orders = null;
+        try { orders = await fetchOrders(); } catch (e) { log('order check failed', e); }
+        finally { checking = false; }
+        if (!orders) {                                // page not loading -> maybe logged out
             missingSince = missingSince || Date.now();
             if (!warned && Date.now() - missingSince > 60000) {
                 warned = true; if (fillAlertOn()) sendTelegram('⚠ Firstrade Order Status not loading (logged out?). Fill alerts paused.');
@@ -236,7 +244,7 @@
             return;
         }
         missingSince = 0; warned = false;
-        const seen = seenStore(), orders = readOrders(), stamp = Date.now();
+        const seen = seenStore(), stamp = Date.now();
         for (const o of orders) {
             if (!o.status.some(isFill) || !isStopOrClose(o)) continue;
             const key = o.id + '|' + o.status.join('/');
@@ -276,12 +284,7 @@
 
     function tick() {
         const et = etNow(), hm = et.getHours() * 100 + et.getMinutes(), wd = et.getDay();
-        check();                                       // read the result of the previous refresh
-        if (wd >= 1 && wd <= 5 && hm >= ACTIVE_FROM && hm <= ACTIVE_TO) {
-            const r = document.querySelector('#maincontent a.but_refresh, a.but_refresh');
-            if (r) r.click();
-            checkShortBids();
-        }
+        if (wd >= 1 && wd <= 5 && hm >= ACTIVE_FROM && hm <= ACTIVE_TO) { check(); checkShortBids(); }
     }
 
     /* ---------- Telegram ON / OFF button inside the Order Status card on the Home page (FT Home All panel).
@@ -310,8 +313,8 @@
     function toggle() {
         clearInterval(timer); timer = null;
         if (onOrderStatus()) {
-            seeded = false;                            // give the table time to load before the first read
-            timer = setTimeout(() => { check(); timer = setInterval(tick, CHECK_MS); }, 1500);
+            seeded = false; check();                   // first read only records the fills already there
+            timer = setInterval(tick, CHECK_MS);
         }
     }
     window.addEventListener('hashchange', toggle);

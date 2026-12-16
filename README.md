@@ -30,7 +30,7 @@ Open each link in Chrome. Tampermonkey shows an install page - click "Install".
 
 - **[Install FT Auto Login](https://raw.githubusercontent.com/marukaranmaru/FTScript/master/Tampermonkey/stub/ft_auto_login.user.js)** - login only: one-click login, opens the tabs
 - **[Install FT Fill Alert](https://raw.githubusercontent.com/marukaranmaru/FTScript/master/Tampermonkey/stub/ft_fill_alert.user.js)** - Telegram only: alerts on fills + short-leg bid alert, /positions /orders /fills /ping
-- **[Install FT Home All](https://raw.githubusercontent.com/marukaranmaru/FTScript/master/Tampermonkey/stub/ft_home_all.user.js)** - everything on the pages: Order Status, Positions and Place Order cards on Home, CNBC 1D chart + High / Low
+- **[Install FT Home All](https://raw.githubusercontent.com/marukaranmaru/FTScript/master/Tampermonkey/stub/ft_home_all.user.js)** - everything on the pages: Order Status, Positions and Place Order cards on Home, CNBC 1D chart + day High / Low + 52-week range
 
 ```text
 Check the Tampermonkey dashboard: all three should be listed and enabled.
@@ -71,7 +71,8 @@ Tampermonkey stores these values per PC - they do NOT copy over.
 
 ```text
   - FLogin logs in and opens all tabs.
-  - Nothing is added to the Positions and Order Status pages; all cards are on Home.
+  - Positions and Order Status pages: only an Auto-refresh ON / OFF button (bottom-left, every second).
+    OFF does not stop the Telegram alerts. All cards are on Home.
   - Place Order panel on the Home page (how it works):
     SPX spot shows today's change next to it, e.g. "6850.12 ▲ +12.34 (+0.18%)":
     green when SPX is up today, red when down, black when flat or unknown.
