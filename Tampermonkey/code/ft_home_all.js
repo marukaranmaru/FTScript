@@ -28,7 +28,7 @@
 
     function main() {
     /* ================= SETTINGS ================= */
-    const BUILD = 66;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
+    const BUILD = 67;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
     const ROOT = 'SPXW';
     const DISTANCE = 50;        // short strike distance from SPX spot
     const WIDTH = 20;           // main spread width (long = short -/+ 20), changed with wide ▲▼
@@ -2022,7 +2022,7 @@
        MARKET, Day, right away (no waiting for a fill price). Sends by itself, no confirmation. Off until you turn it on.
        Only stops that were seen working while it was on count, each one once (remembered in localStorage).
        Never sells a bought option that another sold option still needs. This page must stay open. */
-    const AS_KEY = 'fthAutoSell', AS_POLL_MS = 3000, AS_TRIES = 5, AS_POS_WAIT_MS = 3 * 60 * 1000;
+    const AS_KEY = 'fthAutoSell', AS_POLL_MS = 1000, AS_TRIES = 5, AS_POS_WAIT_MS = 3 * 60 * 1000;
     const asLoad = () => { let s = {}; try { s = JSON.parse(localStorage.getItem(AS_KEY) || '{}') || {}; } catch (e) {}
         return s.day === todayET() ? s : { on: !!s.on, day: todayET(), work: {}, done: {}, mate: {} }; };
     const asSave = s => localStorage.setItem(AS_KEY, JSON.stringify(s));
