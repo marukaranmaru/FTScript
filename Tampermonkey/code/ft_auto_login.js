@@ -176,7 +176,7 @@
                 console.log('FT Auto Login: CNBC chart set to 1D');
                 return;
             }
-            if (Date.now() - t < 20000) setTimeout(pick1D, 500);
+            if (Date.now() - t < 60000) setTimeout(pick1D, 500);
             else console.log('FT Auto Login: CNBC 1D button not found');
         })();
 
@@ -190,8 +190,15 @@
         (document.body || document.documentElement).appendChild(box);
         const num = v => { const n = parseFloat(String(v == null ? '' : v).replace(/[^0-9.\-]/g, '')); return isFinite(n) && n > 0 ? n : null; };
         const fmt = n => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        let got = false;
         function show(hi, lo) {
-            if (hi == null && lo == null) { box.style.display = 'none'; return; }
+            if (hi == null && lo == null) {          // nothing yet: say so (then hide if still nothing after 30 s)
+                if (got) return;
+                box.innerHTML = '<div style="font-size:11px;opacity:.7">' + SYM + ' today</div><div>High / Low: loading…</div>';
+                box.style.display = Date.now() - t < 30000 ? 'block' : 'none';
+                return;
+            }
+            got = true;
             box.innerHTML = '<div style="font-size:11px;opacity:.7">' + SYM + ' today</div>' +
                 '<div>High <span style="color:#66bb6a">' + (hi != null ? fmt(hi) : '—') + '</span></div>' +
                 '<div>Low&nbsp; <span style="color:#ef5350">' + (lo != null ? fmt(lo) : '—') + '</span></div>';
@@ -207,6 +214,19 @@
             if (!v && el.parentElement) v = el.parentElement.nextElementSibling;
             return v ? num(v.textContent) : null;
         }
+        // "Day Range" / "Today's Range" written as "low - high"
+        function rangeFromPage() {
+            const el = [...document.querySelectorAll('span, div, dt, th, li, td')]
+                .find(x => x.children.length === 0 && /^\s*(day'?s?|today'?s)\s+range\s*$/i.test(x.textContent));
+            let v = el && (el.nextElementSibling || (el.parentElement && el.parentElement.nextElementSibling));
+            const m = v && v.textContent.match(/([\d,]+\.?\d*)\s*[-–]\s*([\d,]+\.?\d*)/);
+            return m ? [num(m[2]), num(m[1])] : [null, null];
+        }
+        function fromPageBoth() {
+            const hi = fromPage('(Day|Today\'?s) High'), lo = fromPage('(Day|Today\'?s) Low');
+            if (hi != null || lo != null) return show(hi, lo);
+            const r = rangeFromPage(); show(r[0], r[1]);
+        }
         function update() {
             if (document.hidden) return;
             GM_xmlhttpRequest({
@@ -218,13 +238,15 @@
                     try { q = JSON.parse(r.responseText).FormattedQuoteResult.FormattedQuote[0]; } catch (e) { }
                     const hi = q && num(q.high), lo = q && num(q.low);
                     if (hi != null || lo != null) show(hi, lo);
-                    else show(fromPage('Day High'), fromPage('Day Low'));
+                    else fromPageBoth();
                 },
-                onerror: () => show(fromPage('Day High'), fromPage('Day Low')),
-                ontimeout: () => show(fromPage('Day High'), fromPage('Day Low'))
+                onerror: fromPageBoth,
+                ontimeout: fromPageBoth
             });
         }
+        show(null, null);
         update();
+        setTimeout(update, 5000);
         setInterval(update, 15000);
         document.addEventListener('visibilitychange', update);
     }

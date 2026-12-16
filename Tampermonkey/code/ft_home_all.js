@@ -22,7 +22,7 @@
 
     function main() {
     /* ================= SETTINGS ================= */
-    const BUILD = 62;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
+    const BUILD = 63;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
     const ROOT = 'SPXW';
     const DISTANCE = 50;        // short strike distance from SPX spot
     const WIDTH = 20;           // main spread width (long = short -/+ 20), changed with wide ▲▼
@@ -1221,7 +1221,7 @@
             #fth-dock #fth-legmsg{white-space:pre-line;border-top:1px solid #cfd8dc;margin-top:2px;padding:2px 6px 0;font:600 12px sans-serif}
           </style>
           <div id="fth-box-orders" class="fth-box fth-rs fth-lbox"><div class="fth-h fth-hd">Order Status <b id="fth-build" title="Build number: goes up by 1 with every change" style="background:#16406f;color:#fff;border-radius:3px;padding:0 5px">#${BUILD}</b> · <span id="fth-otime">loading…</span> <span id="fth-orders-refresh" class="fth-refresh" role="img" aria-label="Order Status idle" title="Order Status idle">↻</span><button type="button" class="fth-ar" data-p="orders"></button></div><div id="fth-orders" class="fth-list" style="max-height:9vh"></div><div id="fth-oedit" class="fth-ask"></div><div id="fth-omsg"></div></div>
-          <div id="fth-box-pos" class="fth-box fth-rs fth-lbox"><div class="fth-h fth-hd">Positions · <span id="fth-ptime">loading…</span> <span id="fth-positions-refresh" class="fth-refresh" role="img" aria-label="Positions idle" title="Positions idle">↻</span><button type="button" class="fth-ar" data-p="pos"></button><button type="button" id="fth-as" title="When a stop on a sold leg fills, automatically SELL that spread's bought leg with a limit order at the price the stop filled at. Real orders, no confirmation."></button></div><div class="fth-spotline">SPX spot <b id="fth-spot" style="font-size:16px">…</b>
+          <div id="fth-box-pos" class="fth-box fth-rs fth-lbox"><div class="fth-h fth-hd">Positions · <span id="fth-ptime">loading…</span> <span id="fth-positions-refresh" class="fth-refresh" role="img" aria-label="Positions idle" title="Positions idle">↻</span><button type="button" class="fth-ar" data-p="pos"></button><button type="button" id="fth-as" title="When a stop on a sold leg fills, automatically SELL TO CLOSE that spread's bought leg at MARKET, right away. Real orders, no confirmation."></button></div><div class="fth-spotline">SPX spot <b id="fth-spot" style="font-size:16px">…</b>
                <b id="fth-chg" style="font-size:13px;margin-left:4px"></b> <span id="fth-lh" style="margin-left:10px;font-size:12px;color:#455a64"></span> <span id="fth-src" style="color:#777;font-size:11px">loading…</span></div><div id="fth-pos" class="fth-list"></div>
             <div id="fth-slask" class="fth-ask"></div>
             <div id="fth-legmsg" style="display:none"></div></div>

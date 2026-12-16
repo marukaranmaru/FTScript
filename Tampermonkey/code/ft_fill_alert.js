@@ -306,6 +306,27 @@
     }
     window.addEventListener('hashchange', renderFillBtn);
 
+    /* ---------- same Telegram ON / OFF button inside the Order Status card on the Home page (FT Home All panel) ---------- */
+    function renderCardBtn() {
+        const hd = document.querySelector('#fth-box-orders .fth-hd');
+        if (!hd) return;
+        let b = document.getElementById('fth-tg');
+        if (!b) {
+            b = document.createElement('button');
+            b.type = 'button'; b.id = 'fth-tg';
+            Object.assign(b.style, { marginLeft: '8px', height: '16px', padding: '0 7px', borderRadius: '3px', cursor: 'pointer',
+                font: '700 11px/14px sans-serif', verticalAlign: '1px', border: '1px solid' });
+            b.title = 'Telegram fill alerts (stop / close orders) on or off. Same switch as the button on the Order Status page.';
+            b.onclick = e => { e.stopPropagation(); GM_setValue('ftFillAlertOff', fillAlertOn()); renderCardBtn(); if (badge) render(lastCheck ? 'last check ' + lastCheck : 'ready'); };
+            hd.appendChild(b);
+        }
+        const on = fillAlertOn();
+        b.textContent = on ? '🔔 Telegram ON' : '🔕 Telegram OFF';
+        Object.assign(b.style, on ? { background: '#e8f5e9', color: '#2e7d32', borderColor: '#2e7d32' }
+                                  : { background: '#fff', color: '#78909c', borderColor: '#90a4ae' });
+    }
+    setInterval(() => { renderCardBtn(); if (fillBtn && onOrderStatus()) renderFillBtn(); }, 1000);   // panel is built later; other tabs may switch it
+
     /* ---------- Positions page: button to switch the short-leg bid alert on / off ---------- */
     let bidBtn = null;
     const onPositions = () => location.hash.includes('acctpositions');
