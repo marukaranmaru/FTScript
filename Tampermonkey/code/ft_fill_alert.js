@@ -204,6 +204,13 @@
     // Order Status button: automatic Telegram fill alerts ON / OFF (all tabs, stays until you click again).
     // While OFF, fills are still recorded as seen, so turning it back ON does not send old fills.
     const fillAlertOn = () => !GM_getValue('ftFillAlertOff', false);
+    // both ON / OFF buttons use this; a Telegram message confirms every switch (the OFF one too)
+    function toggleFillAlert() {
+        const on = !fillAlertOn();
+        GM_setValue('ftFillAlertOff', !on);
+        sendTelegram(on ? `🔔 Telegram fill alerts ON (stop / close orders) · ${etNow().toTimeString().slice(0, 8)} ET`
+                        : `🔕 Telegram fill alerts OFF · ${etNow().toTimeString().slice(0, 8)} ET`);
+    }
 
     function check() {
         if (!onOrderStatus()) return;
@@ -296,7 +303,7 @@
                 font: '600 13px sans-serif', cursor: 'pointer', boxShadow: '0 2px 6px rgba(0,0,0,.3)' });
             fillBtn.title = 'Turn automatic Telegram fill alerts (stop / close orders) on or off. ' +
                             'Stays as set, in every tab, until you click again. /commands still reply.';
-            fillBtn.onclick = () => { GM_setValue('ftFillAlertOff', fillAlertOn()); render(lastCheck ? 'last check ' + lastCheck : 'ready'); };
+            fillBtn.onclick = () => { toggleFillAlert(); render(lastCheck ? 'last check ' + lastCheck : 'ready'); };
             document.body.appendChild(fillBtn);
         }
         const on = fillAlertOn();
@@ -317,7 +324,7 @@
             Object.assign(b.style, { marginLeft: '8px', height: '16px', padding: '0 7px', borderRadius: '3px', cursor: 'pointer',
                 font: '700 11px/14px sans-serif', verticalAlign: '1px', border: '1px solid' });
             b.title = 'Telegram fill alerts (stop / close orders) on or off. Same switch as the button on the Order Status page.';
-            b.onclick = e => { e.stopPropagation(); GM_setValue('ftFillAlertOff', fillAlertOn()); renderCardBtn(); if (badge) render(lastCheck ? 'last check ' + lastCheck : 'ready'); };
+            b.onclick = e => { e.stopPropagation(); toggleFillAlert(); renderCardBtn(); if (badge) render(lastCheck ? 'last check ' + lastCheck : 'ready'); };
             hd.appendChild(b);
         }
         const on = fillAlertOn();
