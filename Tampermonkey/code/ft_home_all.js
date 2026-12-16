@@ -22,7 +22,7 @@
 
     function main() {
     /* ================= SETTINGS ================= */
-    const BUILD = 61;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
+    const BUILD = 62;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
     const ROOT = 'SPXW';
     const DISTANCE = 50;        // short strike distance from SPX spot
     const WIDTH = 20;           // main spread width (long = short -/+ 20), changed with wide ▲▼
@@ -2013,7 +2013,7 @@
     }
 
     /* ---------- Auto-sell: a stop on a sold leg filled → sell the bought leg of that spread ----------
-       LIMIT, Day, at the price the stop filled at. Sends by itself, no confirmation. Off until you turn it on.
+       MARKET, Day, right away (no waiting for a fill price). Sends by itself, no confirmation. Off until you turn it on.
        Only stops that were seen working while it was on count, each one once (remembered in localStorage).
        Never sells a bought option that another sold option still needs. This page must stay open. */
     const AS_KEY = 'fthAutoSell', AS_POLL_MS = 3000, AS_TRIES = 5, AS_POS_WAIT_MS = 3 * 60 * 1000;
@@ -2026,7 +2026,7 @@
         const on = !asLoad().on;
         asSave({ on, day: todayET(), work: {}, done: {}, mate: {} });
         asButton();
-        formMsg(on ? 'warn' : 'info', on ? 'Auto-sell is ON: when a stop on a sold leg fills, the bought leg is sold with a limit order at the fill price, automatically. Keep this page open.' : 'Auto-sell is OFF.');
+        formMsg(on ? 'warn' : 'info', on ? 'Auto-sell is ON: when a stop on a sold leg fills, the bought leg is sold to close at MARKET right away, automatically. Keep this page open.' : 'Auto-sell is OFF.');
     }
     const optOf = t => { const m = String(t || '').match(/^(\S+)\s+(\d\d\/\d\d\/\d{4})\s+([\d.]+)\s+(Call|Put)/i);
         return m ? { root: m[1].toUpperCase(), exp: m[2], K: parseFloat(m[3]), sd: m[4][0].toUpperCase() } : null; };
@@ -2079,8 +2079,7 @@
         if (Date.now() < w.next) return;
         const what = `${o.qty}× ${o.root} ${o.K}${o.sd}`, say = (k, t) => legMsg(k, t);
         const giveUp = why => { asSet(o.id, 'gave up'); say('err', `✖ AUTO-SELL DID NOT RUN. The stop on ${what} filled, but ${why}. Sell the bought leg yourself.`); };
-        const pm = o.st.match(/@\s*\$?\s*([\d,]*\.?\d+)/), fill = pm ? parseFloat(pm[1].replace(/,/g, '')) : NaN;
-        if (!(fill > 0)) return giveUp(`its fill price couldn't be read ("${o.st}")`);
+        const pm = o.st.match(/@\s*\$?\s*([\d,]*\.?\d+)/), fill = pm ? pm[1] : '?';   // for messages only
         if (!(o.qty >= 1)) return giveUp('its quantity couldn\'t be read');
         if (busy || autoBusy || loop || cancelling || marketing || ((formShown || (frame && document.activeElement === frame)) && Date.now() - w.since < 60000))
             return formMsg('warn', `Auto-sell: the stop on ${what} filled. Waiting for the other order to finish…`);
@@ -2098,8 +2097,7 @@
             if (Date.now() - w.since > AS_POS_WAIT_MS) return giveUp('Positions shows no spare bought contracts to sell');
             return formMsg('warn', `Auto-sell: the stop on ${what} filled @ ${fill}. Waiting for Positions to update…`);
         }
-        const tick = fill >= 3 ? 0.1 : 0.05, price = Math.max(tick, Math.round(fill / tick) * tick).toFixed(2);
-        const name = `SELL CLOSE ${qty}× ${o.root} ${K}${o.sd} exp ${o.exp}, LIMIT ${price}, Day`;
+        const name = `SELL CLOSE ${qty}× ${o.root} ${K}${o.sd} exp ${o.exp}, MARKET, Day`;
         let sending = false;
         busy = true; setButtons(false); lastFill = null;
         try {
@@ -2108,7 +2106,7 @@
             if (F$('#opt_choice').val() !== 'SO') setVal('#opt_choice', 'SO');
             await waitFor(() => F$('#optionsB_0').is(':visible'), 5000, 'Single Order form');
             const opt = F$('#option_transactionType1 option').toArray().find(x => /sell.*close/i.test(x.textContent));
-            const l = { root: o.root, exp: o.exp, K, sd: o.sd, qty, otype: 'limit', price, tx: opt ? opt.value : 'SC' };
+            const l = { root: o.root, exp: o.exp, K, sd: o.sd, qty, otype: 'market', tx: opt ? opt.value : 'SC' };
             await fillStop(l);
             checkSingle(l);
             if (!asLoad().on) throw new Error('Auto-sell was turned off');
