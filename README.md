@@ -29,7 +29,7 @@ Open each link in Chrome. Tampermonkey shows an install page - click "Install".
 ```
 
 - **[Install FT Auto Login](https://raw.githubusercontent.com/marukaranmaru/FTScript/master/Tampermonkey/stub/ft_auto_login.user.js)** - login only: one-click login, opens the tabs
-- **[Install FT Fill Alert](https://raw.githubusercontent.com/marukaranmaru/FTScript/master/Tampermonkey/stub/ft_fill_alert.user.js)** - Telegram only: alerts on fills + short-leg bid alert, /positions /orders /fills /ping
+- **[Install FT Fill Alert](https://raw.githubusercontent.com/marukaranmaru/FTScript/master/Tampermonkey/stub/ft_fill_alert.user.js)** - Telegram only: alerts when any order fills + short-leg bid alert, /positions /orders /fills /ping
 - **[Install FT Home All](https://raw.githubusercontent.com/marukaranmaru/FTScript/master/Tampermonkey/stub/ft_home_all.user.js)** - everything on the pages: Order Status, Positions and Place Order cards on Home, CNBC 1D chart + day High / Low
 
 ```text
@@ -62,6 +62,8 @@ Tampermonkey stores these values per PC - they do NOT copy over.
     - Enter the bot token and chat ID (from your telegram_config.txt).
     - You should get "Firstrade fill alerts connected" in Telegram.
       Use "Send test Telegram message" to check again any time.
+    - You get a message when ANY order fills: opening, closing or stop-loss, partial
+      fills too. Stop and closing orders are marked STOP / CLOSE.
     - Alerts only run while an Order Status tab is open, 9:25-16:30 ET, Mon-Fri.
 
   FT Home All: nothing to enter.

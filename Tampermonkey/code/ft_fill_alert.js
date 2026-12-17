@@ -54,7 +54,7 @@
     const shortSym = s => { const m = s.match(/^(\S+)\s+\S+\s+([\d.]+)\s+(Call|Put)/i);
         return m ? `${m[1]} ${parseFloat(m[2])}${m[3][0].toUpperCase()}` : s; };
     const isFill = t => /\b(bought|sold|filled|partial)/i.test(t);
-    // automatic fill alerts go out ONLY for stop-loss orders (Stop / Stop Limit) or closing orders (Buy/Sell to Close)
+    // automatic fill alerts go out for EVERY filled order; this only picks the 🛑 STOP / 🔒 CLOSE label in the message
     const isStopOrClose = o => /stop/i.test(o.type) ||
         o.tx.some(t => /close|\bBTC\b|\bSTC\b/i.test(t));
 
@@ -222,7 +222,7 @@
         GM_setValue('ftFillAlertOff', !on);
         const flash = (txt, col) => { if (!btn) return; btn.dataset.flash = Date.now() + 4000; btn.textContent = txt; if (btn.id === 'fth-tg') btn.style.color = col; };
         flash((on ? '🔔 ON' : '🔕 OFF') + ' · sending…', '#1565c0');
-        sendTelegram(on ? `🔔 Telegram fill alerts ON (stop / close orders) · ${etNow().toTimeString().slice(0, 8)} ET`
+        sendTelegram(on ? `🔔 Telegram fill alerts ON (all orders) · ${etNow().toTimeString().slice(0, 8)} ET`
                         : `🔕 Telegram fill alerts OFF · ${etNow().toTimeString().slice(0, 8)} ET`,
             (ok, why) => ok ? flash((on ? '🔔 ON' : '🔕 OFF') + ' · ✓ Telegram sent', '#2e7d32')
                             : (flash('✖ ' + why, '#b71c1c'), btn && (btn.dataset.flash = Date.now() + 10000)));
@@ -246,7 +246,7 @@
         missingSince = 0; warned = false;
         const seen = seenStore(), stamp = Date.now();
         for (const o of orders) {
-            if (!o.status.some(isFill) || !isStopOrClose(o)) continue;
+            if (!o.status.some(isFill)) continue;      // any order: open, close or stop
             const key = o.id + '|' + o.status.join('/');
             if (seen[key]) continue;
             seen[key] = stamp;
@@ -298,7 +298,7 @@
             b.type = 'button'; b.id = 'fth-tg';
             Object.assign(b.style, { marginLeft: '8px', height: '16px', padding: '0 7px', borderRadius: '3px', cursor: 'pointer',
                 font: '700 11px/14px sans-serif', verticalAlign: '1px', border: '1px solid' });
-            b.title = 'Telegram fill alerts (stop / close orders) on or off.';
+            b.title = 'Telegram fill alerts (all orders) on or off.';
             b.onclick = e => { e.stopPropagation(); toggleFillAlert(b); };
             hd.appendChild(b);
         }
