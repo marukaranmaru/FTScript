@@ -133,6 +133,15 @@ Open https://invest.firstrade.com/cgi-bin/main#/cgi-bin/home - three panels, top
                       F = fill a Buy Close stop (not sent)
                       P = fill AND SEND it
   3) Place Order  - F, OK, P, loop, Auto.
+  Under them, Order Form shows Firstrade's own order form while an order is prepared.
+
+Close a panel: click ✕ at the right end of its title bar. A "+ <panel name>" button
+appears at the top of Home; click it to bring the panel back. Remembered on this PC.
+  - Closing only hides the panel. Auto-sell long leg keeps working if it is ON; the
+    "+ Positions" button then turns green and says "Auto-sell ON".
+  - Order Form opens again by itself when an order needs it.
+  - Place Order can't be closed while Loop / FBS / RP runs (its Stop button is there).
+Clicking the title bar itself still folds / unfolds a panel.
 
 Placing an order from Home:
   1. Pick PUT or CALL, contracts and credit.
