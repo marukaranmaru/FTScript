@@ -130,7 +130,7 @@ Open https://invest.firstrade.com/cgi-bin/main#/cgi-bin/home - three panels, top
   Under them, Order Form shows Firstrade's own order form while an order is prepared.
 
 Close a panel: click ✕ at the right end of its title bar. A "+ <panel name>" button
-appears at the top of Home; click it to bring the panel back. Remembered on this PC.
+appears in the bottom-left corner; click it to bring the panel back. Remembered on this PC.
   - Closing only hides the panel. Auto-sell long leg keeps working if it is ON; the
     "+ Positions" button then turns green and says "Auto-sell ON".
   - Order Form opens again by itself when an order needs it.

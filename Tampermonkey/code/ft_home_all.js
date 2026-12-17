@@ -28,7 +28,7 @@
 
     function main() {
     /* ================= SETTINGS ================= */
-    const BUILD = 74;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
+    const BUILD = 75;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
     const ROOT = 'SPXW';
     const DISTANCE = 50;        // short strike distance from SPX spot
     const WIDTH = 20;           // main spread width (long = short -/+ 20), changed with wide ▲▼
@@ -79,6 +79,7 @@
         const off = { left: '-3000px', top: '0', width: '1200px', height: '900px', zIndex: 99998, clipPath: 'none', pointerEvents: 'auto' };
         const cf = cancelFrame && cancelFrame.isConnected ? cancelFrame : null, fr = frame && frame.isConnected ? frame : null;
         if (fr) hideOldPanel();
+        $('#fth-closedbar').css('display', !formShown && onHome() ? 'flex' : 'none');
         const $slot = $('#fth-fslot'), was = $slot.hasClass('used'); $slot.toggleClass('used', !!(cf || fr));
         // only as tall as the form needs (140-340 px), unless you dragged the panel to a size of your own
         if (fr && !cf) try { const m = fr.contentDocument.getElementById('maincontent'), h = m ? Math.max(140, Math.min(340, Math.round(m.scrollHeight * .9) + 16)) : 200;
@@ -1282,10 +1283,9 @@
             #fth-dock .fth-hd .fth-x{position:absolute;right:4px;top:2px;width:20px;height:16px;padding:0;border:1px solid #90a4ae;border-radius:3px;background:#fff;color:#546e7a;font:700 11px/14px sans-serif;cursor:pointer}
             #fth-dock .fth-hd .fth-x:hover{border-color:#b71c1c;background:#b71c1c;color:#fff}
             #fth-dock .fth-box.fth-closed{display:none!important}
-            #fth-dock #fth-closedbar{flex-shrink:0;align-self:flex-start;display:flex;flex-wrap:wrap;gap:4px;padding:2px 0}
-            #fth-dock #fth-closedbar:empty{display:none}
-            #fth-dock #fth-closedbar button{height:20px;padding:0 9px;border:1px solid #20528f;border-radius:4px;background:#e8eff8;color:#16406f;font:700 11px/18px Lato,Arial,sans-serif;cursor:pointer;box-shadow:0 1px 4px rgba(0,0,0,.25)}
-            #fth-dock #fth-closedbar button.warn{border-color:#1b5e20;background:#1b5e20;color:#fff}
+            #fth-closedbar{position:fixed;left:16px;bottom:6px;z-index:100001;display:flex;flex-wrap:wrap;gap:4px}
+            #fth-closedbar button{height:20px;padding:0 9px;border:1px solid #20528f;border-radius:4px;background:#e8eff8;color:#16406f;font:700 11px/18px Lato,Arial,sans-serif;cursor:pointer;box-shadow:0 1px 4px rgba(0,0,0,.25)}
+            #fth-closedbar button.warn{border-color:#1b5e20;background:#1b5e20;color:#fff}
             #fth-dock .fth-hd::before{content:'▾';display:inline-block;width:14px}
             #fth-dock .fth-min>.fth-hd::before{content:'▸'}
             #fth-dock .fth-box.fth-min{height:auto!important;min-height:0!important;resize:none;overflow:hidden}
@@ -1298,13 +1298,13 @@
             #fth-dock #fth-omsg{display:none;white-space:pre-line;padding:2px 6px 0;font:600 12px sans-serif}
             #fth-dock #fth-legmsg{white-space:pre-line;border-top:1px solid #cfd8dc;margin-top:2px;padding:2px 6px 0;font:600 12px sans-serif}
           </style>
-          <div id="fth-closedbar"></div>
           <div id="fth-box-orders" class="fth-box fth-rs fth-lbox"><div class="fth-h fth-hd">Order Status <b id="fth-build" title="Build number: goes up by 1 with every change" style="background:#16406f;color:#fff;border-radius:3px;padding:0 5px">#${BUILD}</b> · <span id="fth-otime">loading…</span> <span id="fth-orders-refresh" class="fth-refresh" role="img" aria-label="Order Status idle" title="Order Status idle">↻</span><button type="button" class="fth-ar" data-p="orders"></button></div><div id="fth-orders" class="fth-list" style="max-height:9vh"></div><div id="fth-oedit" class="fth-ask"></div><div id="fth-omsg"></div></div>
           <div id="fth-box-pos" class="fth-box fth-rs fth-lbox"><div class="fth-h fth-hd">Positions · <span id="fth-ptime">loading…</span> <span id="fth-positions-refresh" class="fth-refresh" role="img" aria-label="Positions idle" title="Positions idle">↻</span><button type="button" class="fth-ar" data-p="pos"></button><button type="button" id="fth-as" title="When a stop on a sold leg fills, automatically SELL TO CLOSE that spread's bought leg at MARKET, right away. Real orders, no confirmation."></button></div><div class="fth-spotline">SPX spot <b id="fth-spot" style="font-size:16px">…</b>
                <b id="fth-chg" style="font-size:13px;margin-left:4px"></b> <span id="fth-lh" style="margin-left:10px;font-size:12px;color:#455a64"></span> <span id="fth-src" style="color:#777;font-size:11px">loading…</span></div><div id="fth-pos" class="fth-list"></div>
             <div id="fth-slask" class="fth-ask"></div>
             <div id="fth-legmsg" style="display:none"></div></div>
         </div>`).appendTo('body');
+        $('<div id="fth-closedbar"></div>').appendTo('body');      // bottom-left corner
         $(`<div id="fth-formbar" style="display:none;position:fixed;left:16px;right:16px;top:16px;height:32px;z-index:99999;background:#1565c0;color:#fff;
              align-items:center;justify-content:space-between;padding:0 10px;box-sizing:border-box;font:700 13px sans-serif">
              <span>Firstrade order form — check it and click Send Order yourself</span><button id="fth-formx" style="cursor:pointer">✕ Hide</button></div>`).appendTo('body');
@@ -1341,7 +1341,7 @@
             try { localStorage.setItem(MIN_KEY, JSON.stringify(m)); } catch (err) {}
         });
     }
-    // ✕ closes a panel; a button at the top brings it back. Remembered in localStorage. Closing only hides the panel:
+    // ✕ closes a panel; a button in the bottom-left corner brings it back. Remembered in localStorage. Closing only hides the panel:
     // what it was doing (refresh, auto-sell, an order being sent) goes on.
     const CLOSED_KEY = 'fthClosed';
     const PANELS = { 'fth-box-orders': 'Order Status', 'fth-box-pos': 'Positions', 'fth-panel': 'Place Order', 'fth-box-form': 'Order Form' };
@@ -1351,6 +1351,8 @@
             const as = id === 'fth-box-pos' && asLoad().on;      // sends real orders: never let it run unseen
             return `<button type="button" data-id="${id}"${as ? ' class="warn"' : ''} title="Show the ${PANELS[id]} panel again">+ ${PANELS[id]}${as ? ' · Auto-sell ON' : ''}</button>`;
         }).join(''));
+        // the panels end above the buttons, so the buttons never cover an order button
+        $('#fth-dock').css('max-height', $('#fth-closedbar').children().length ? 'calc(100vh - 32px)' : '100vh');
     }
     function setClosed(id, on) {
         $('#' + id).toggleClass('fth-closed', on);
