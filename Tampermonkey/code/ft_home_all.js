@@ -28,7 +28,7 @@
 
     function main() {
     /* ================= SETTINGS ================= */
-    const BUILD = 71;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
+    const BUILD = 72;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
     const ROOT = 'SPXW';
     const DISTANCE = 50;        // short strike distance from SPX spot
     const WIDTH = 20;           // main spread width (long = short -/+ 20), changed with wide ▲▼
@@ -39,16 +39,16 @@
     const STEP = 5;             // strike increment used for rounding
     const DEFAULT_QTY = 1;
     const DEFAULT_CREDIT = '0.05';
-    const MAX_QTY = 5;          // contracts cap used only until the cash balance is read; after that the cap = 10w Max Contracts
+    const MAX_QTY = 5;          // contracts cap used only until the Cash Buying Power is read; after that the cap = 10w Max Contracts
     const LOOP_FILL_WAIT_S = 15;  // ↻ loop: seconds to wait for a fill before treating the order as pending
     const FAST_FILL_WAIT_S = 3;   // FBS / RP: seconds an order may sit open before it counts as pending (then cancel + new order)
     const RP_MAX_REPLACE = 30;    // RP: stop after this many pending→cancel→re-send in a row without a fill
     const LOOP_MAX = 20;          // ↻ loop: hard cap on orders per run
     const LOOP_SEND_WAIT_S = 180; // ↻ loop: how long to wait for you to click Send Order on each preview
     const STOP_PRICE = '1.00';  // stop price for the Buy Close stop on every sold leg
-    const STOP_PER = 220;       // stop-loss cash kept per contract: 2 x $1.10 x 100
+    const STOP_PER = 200;       // stop-loss cash kept per contract
     const MIN_RESERVE = 2000;   // cash always kept back, at least
-    // Max Contracts = (start-of-day cash - reserve) / margin per spread, where
+    // Max Contracts = (Cash Buying Power + margin already in today's open spreads - reserve) / margin per spread, where
     // reserve = the larger of: MIN_RESERVE
     //                      or: the stop-loss cash for all the contracts you can open that day (STOP_PER each)
     /* ============================================ */
@@ -967,20 +967,36 @@
     }
 
     /* ---------- position-size plan from the Balances page ---------- */
-    let cash = NaN, cashNow = NaN, cashChg = 0;   // cash = start-of-day value used for the plan
+    // bp = Cash Buying Power as Firstrade shows it now. It drops as spreads are opened, while Max Contracts is the total
+    // for the day (Done is subtracted from it), so the margin of the open spreads is added back: cash = bp + used.
+    let cash = NaN, bp = NaN, used = 0, cashOk = false, cashUpAt = 0;
+    const CASH_UP_MS = 5000;   // a HIGHER total counts only after it held this long (Balances and Positions update at different moments)
+    // margin in today's open spreads: the bigger side only. A side with unmatched legs is not added back.
+    const usedMargin = () => Math.max(unpaired.P ? 0 : risk.P, unpaired.C ? 0 : risk.C) * 100;
+    // while an order / loop / FBS / RP runs, its own working order holds buying power: keep the total from before it
+    const cashFrozen = () => !!(autoBusy || fastRun || loop || best || rp);
+    function setCash(newBp, newUsed) {
+        bp = newBp;
+        if (isNaN(bp)) { cash = NaN; cashOk = false; cashUpAt = 0; return; }
+        if (cashOk && (isNaN(newUsed) || cashFrozen())) { cashUpAt = 0; return; }
+        used = isNaN(newUsed) ? 0 : newUsed;
+        const v = bp + used;
+        if (!cashOk || v <= cash) { cash = v; cashUpAt = 0; }
+        else if (!cashUpAt) cashUpAt = Date.now();
+        else if (Date.now() - cashUpAt >= CASH_UP_MS) { cash = v; cashUpAt = 0; }
+        cashOk = !isNaN(newUsed);
+    }
     const money = v => '$' + Math.round(v).toLocaleString('en-US');
     let cashBusy = false, posBusy = false;
     async function loadCash() {
         if (cashBusy) return; cashBusy = true; refreshActivity('place', true);
         try {
+            const u = usedMargin();                    // taken BEFORE the balance is read
             const html = await (await fetch('/cgi-bin/acctbalance', { credentials: 'same-origin', cache: 'no-store' })).text();
             const t = new DOMParser().parseFromString(html, 'text/html').body.textContent.replace(/\s+/g, ' ');
-            const m = t.match(/Cash Balance\s*\$?\s*(-?[\d,]+\.\d{2})\s*([+-])?\s*\$?\s*([\d,]+\.\d{2})?/i);
-            const nb = v => parseFloat(String(v).replace(/,/g, ''));
-            cashNow = m ? nb(m[1]) : NaN;
-            cashChg = m && m[3] ? (m[2] === '-' ? -1 : 1) * nb(m[3]) : 0;
-            cash = cashNow - cashChg;                  // start of day = current - today's change
-            if (!m) log('Cash Balance not found on balance page:', t.slice(0, 400));
+            const m = t.match(/Cash Buying Power\s*:?\s*(-?)\s*\$?\s*(-?[\d,]+\.\d{2})/i);
+            setCash(m ? parseFloat(m[1] + m[2].replace(/,/g, '')) : NaN, u);
+            if (!m) { const i = t.search(/buying power/i); log('Cash Buying Power not found on balance page:', t.slice(Math.max(0, i - 100), Math.max(0, i - 100) + 400)); }
         } catch (e) { log('balance fetch failed', e); }
         finally { cashBusy = false; refreshActivity('place', false); }
         plan();
@@ -1026,7 +1042,7 @@
     }
     // returns null if OK, otherwise the reason this order would break the limit
     function limitCheck(side, w, qty) {
-        if (isNaN(cash)) return 'cash balance not read — cannot check limit';
+        if (isNaN(cash)) return 'Cash Buying Power not read from Balances — cannot check limit';
         if (isNaN(risk[side])) return 'positions not read — cannot check limit';
         const { W, baseAllowed } = limits(), name = side === 'P' ? 'PUT' : 'CALL';
         const done = risk[side] / W, add = qty * w / W, after = done + add;
@@ -1052,7 +1068,7 @@
     function plan() {
         const el = $('#fth-plan');
         const ref = '';   // auto-refreshes every PLAN_MS, no manual button needed
-        if (isNaN(cash)) return el.html('<div class="fth-cash"><b class="fth-cv">Cash</b> balance: <span style="color:#777">not available</span>' + ref + '</div>');
+        if (isNaN(cash)) return el.html('<div class="fth-cash"><b class="fth-cv">Cash Buying Power</b>: <span style="color:#b71c1c">not found on the Balances page</span>' + ref + '</div>');
         const sideLine = (sd, w, allowed) => {
             const name = sd === 'P' ? 'PUT' : 'CALL', col = sd === 'P' ? '#c62828' : '#2e7d32';
             const lbl = `<b class="fth-sl" style="color:${col}">${name}</b>`;
@@ -1069,13 +1085,13 @@
             const margin = w * 100, f = W / w;
             const allowed = baseAllowed * f;
             const why = reserve > MIN_RESERVE ? 'stops for ' + baseAllowed + ' × $' + STOP_PER : 'the minimum reserve';
-            return `<div class="fth-pl ${cls}" title="Max = (cash − reserve ${money(reserve)}) ÷ ${money(W * 100)} margin per ${W}w spread. Reserve = the larger of ${money(MIN_RESERVE)} or $${STOP_PER} stop cash per contract; now: ${why}.">` +
+            return `<div class="fth-pl ${cls}" title="Max = (buying power incl. open spreads − reserve ${money(reserve)}) ÷ ${money(W * 100)} margin per ${W}w spread. Reserve = the larger of ${money(MIN_RESERVE)} or $${STOP_PER} stop cash per contract; now: ${why}.">` +
                 `<div class="fth-plh"><b class="fth-plw">${w}w</b> Max Contracts <b class="fth-num" style="color:#0d47a1">${allowed}</b> <span style="color:#888">${w === W ? `(reserve ${money(reserve)})` : `(= ${baseAllowed} × ${W}w)`}</span></div>` +
                 sideLine('P', w, allowed) + sideLine('C', w, allowed) + `</div>`;
         };
         const c2 = v => '$' + Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
         setTimeout(syncQtyList, 0);
-        el.html(`<div class="fth-cash"><b class="fth-cv">Cash ==&gt;</b> <b>${c2(cash)}</b> <span style="color:${cashChg >= 0 ? '#1b5e20' : '#b71c1c'}">${cashChg >= 0 ? '+' : '−'}${c2(cashChg)}</span> = <span style="color:#000">${c2(cashNow)}</span>${ref}</div>` +
+        el.html(`<div class="fth-cash"><b class="fth-cv">Cash Buying Power ==&gt;</b> <b>${bp < 0 ? '−' : ''}${c2(bp)}</b>${used ? ` <span style="color:#555">+ ${money(used)} in open spreads</span>` : ''}${ref}</div>` +
             // the Max Contracts calculation, spelled out for review
             `<div class="fth-cash" style="font-size:11px;color:#555;border-top:1px dashed #e0d9a8">` +
             `Reserve = max(${money(MIN_RESERVE)} minimum, ${baseAllowed} × $${STOP_PER} stops = ${money(STOP_PER * baseAllowed)}) = <b>${money(reserve)}</b><br>` +
@@ -2565,7 +2581,7 @@
       <div id="fth-panel" class="fth-box fth-rs fth-lbox" style="font:13px sans-serif">
         <style>#fth-panel .fth-combo{display:inline-flex;vertical-align:middle;align-items:center;border:1px solid #90caf9;border-radius:12px;background:#e3f2fd;overflow:hidden;transition:box-shadow .15s}#fth-panel .fth-combo:hover,#fth-panel .fth-combo:focus-within{box-shadow:0 0 0 2px rgba(21,101,192,.15)}#fth-panel .fth-combo input{width:26px;border:0;background:transparent;padding:2px 0 2px 9px;font:700 13px sans-serif;color:#0d47a1;outline:none}#fth-panel .fth-combo select{-webkit-appearance:none;appearance:none;width:22px;height:22px;border:0;border-left:1px solid #bbdefb;color:transparent;cursor:pointer;outline:none;background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20width%3D%2710%27%20height%3D%276%27%3E%3Cpath%20d%3D%27M0%200l5%206%205-6z%27%20fill%3D%27%231565c0%27/%3E%3C/svg%3E") no-repeat center/9px 6px}#fth-panel .fth-combo select option{color:#222;background:#fff}#fth-panel .fth-slbtn{margin-left:6px;padding:6px 14px;border-radius:4px;cursor:pointer;font:700 13px sans-serif;color:#fff;background:#c62828;border:0;transition:background .15s}#fth-panel .fth-slbtn:hover{background:#b71c1c}#fth-panel .fth-slbtn.armed{background:#7f0000;box-shadow:0 0 0 3px rgba(198,40,40,.35)}#fth-panel .fth-sep{border-top:1px solid #cfd8dc;margin:7px 0}#fth-panel .fth-q{margin:1px 0 4px 34px;font-size:13px;color:#555;min-height:16px}#fth-panel .fth-q b{color:#222}#fth-panel .fth-cv{color:#0d47a1}#fth-panel .fth-cash{background:#fffde7;padding:4px 8px}#fth-panel .fth-pl{border-top:3px solid #90a4ae;padding:7px 10px}#fth-panel .fth-b1{background:#e3f2fd}#fth-panel .fth-b2{background:#f3e5f5}#fth-panel .fth-sl{display:inline-block;width:44px}#fth-panel .fth-dc{display:inline-block;width:92px}#fth-panel .fth-num{font-size:13px;font-weight:700;background:#fff;border:1px solid #e0d9a8;border-radius:8px;padding:0 6px;display:inline-block;min-width:16px;text-align:center}#fth-panel .fth-plw{display:inline-block;min-width:30px;color:#1565c0}#fth-panel .fth-plan{font-size:12px;line-height:19px;border:1px solid #90a4ae;border-radius:6px;overflow:hidden}#fth-panel .fth-away{font:700 12px sans-serif;margin-bottom:3px}#fth-panel .fth-w{display:inline-block;width:30px}#fth-panel .fth-side{display:flex;align-items:stretch;border-radius:6px;padding:6px 6px 2px}#fth-panel .fth-pbox{border:1px solid #f3b5b0;background:#fff8f7}#fth-panel .fth-cbox{border:1px solid #a5d6a7;background:#f6fbf6}#fth-panel .fth-tall{display:flex;flex-direction:column;margin-right:6px}#fth-panel .fth-tall .fth-arr{flex:1;width:24px;height:auto;font-size:12px;line-height:12px;padding:0;border:1px solid #999;border-radius:3px;background:#f5f5f5;cursor:pointer}#fth-panel .fth-tall .fth-arr+.fth-arr{margin-top:2px}#fth-panel .fth-rows{flex:1}#fth-panel .fth-row{white-space:nowrap;display:flex;align-items:center;gap:4px}#fth-panel .fth-row>span{min-width:0;overflow:hidden;text-overflow:ellipsis}#fth-panel .fth-row>button{flex-shrink:0}#fth-panel .fth-sel{-webkit-appearance:none;appearance:none;font:700 13px sans-serif;padding:2px 20px 2px 9px;border-radius:12px;cursor:pointer;outline:none;background-repeat:no-repeat;background-position:right 7px center;background-size:9px 6px;transition:box-shadow .15s}#fth-panel .fth-sel:hover,#fth-panel .fth-sel:focus{box-shadow:0 0 0 2px rgba(0,0,0,.08)}#fth-panel #fth-psel,#fth-panel #fth-psel2{color:#c62828;background-color:#fdecea;border:1px solid #f3b5b0;background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20width%3D%2710%27%20height%3D%276%27%3E%3Cpath%20d%3D%27M0%200l5%206%205-6z%27%20fill%3D%27%23c62828%27/%3E%3C/svg%3E")}#fth-panel #fth-csel,#fth-panel #fth-csel2{color:#2e7d32;background-color:#e8f5e9;border:1px solid #a5d6a7;background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20width%3D%2710%27%20height%3D%276%27%3E%3Cpath%20d%3D%27M0%200l5%206%205-6z%27%20fill%3D%27%232e7d32%27/%3E%3C/svg%3E")}#fth-panel .fth-sel option{color:#222;background:#fff;font-weight:400}#fth-panel .fth-loop{margin-left:4px;padding:4px 7px;border-radius:4px;border:1px solid #90a4ae;background:#eceff1;color:#37474f;font:700 12px sans-serif;cursor:pointer;min-width:30px}#fth-panel .fth-loop.armed{background:#b71c1c;color:#fff;border-color:#b71c1c}#fth-panel .fth-away{cursor:pointer;user-select:none}#fth-panel .fth-away::after{content:' ▾';color:#777}#fth-panel .fth-side.collapsed .fth-away::after{content:' ▸'}#fth-panel .fth-side.collapsed .fth-tall,#fth-panel .fth-side.collapsed .fth-rows>:not(.fth-away){display:none}#fth-panel .fth-side.collapsed{padding-bottom:6px;opacity:.85}#fth-panel .fth-side.collapsed .fth-away{margin-bottom:0}#fth-panel .fth-reset{margin-left:8px;padding:0 7px;font:600 11px sans-serif;line-height:17px;border:1px solid #b0bec5;border-radius:9px;background:#fff;color:#455a64;cursor:pointer;vertical-align:1px}#fth-panel .fth-reset:hover{background:#eceff1}#fth-panel .fth-rowsep{border-top:1px dashed #cfa3a0;margin:2px 0 5px}#fth-panel .fth-cbox .fth-rowsep{border-top-color:#9ccc9f}#fth-panel .fth-ok{color:#fff;border:0;padding:4px 0;width:38px;border-radius:4px;cursor:pointer;font-weight:700;margin-left:4px}#fth-panel .fth-ud{display:inline-flex;flex-direction:column;vertical-align:middle;margin:0 3px}#fth-panel .fth-arr,#fth-panel .fth-carr,#fth-panel .fth-warr{padding:0 5px;font-size:8px;line-height:10px;height:12px;border:1px solid #999;border-radius:2px;background:#f5f5f5;cursor:pointer}#fth-panel .fth-ud button+button{margin-top:1px}</style>
         <div class="fth-h fth-hd">Place Order <span id="fth-place-refresh" class="fth-refresh" role="img" aria-label="Place Order idle" title="Place Order idle">↻</span><button type="button" class="fth-ar" data-p="place"></button></div>
-        <div id="fth-plan" class="fth-plan"><div class="fth-cash">Cash balance: loading…</div></div>
+        <div id="fth-plan" class="fth-plan"><div class="fth-cash">Cash Buying Power: loading…</div></div>
         <div class="fth-sep"></div>
         <div style="white-space:nowrap">Contracts <span class="fth-combo"><input id="fth-qty" value="${DEFAULT_QTY}"><select id="fth-qtysel" title="pick contracts">${
                  qtyOptions(MAX_QTY)}</select></span>

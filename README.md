@@ -80,10 +80,16 @@ Tampermonkey stores these values per PC - they do NOT copy over.
     green when SPX is up today, red when down, black when flat or unknown.
     For now the panel is 10-wide only: the 20w PUT/CALL rows are hidden
     (SHOW_MAIN = false at the top of ft_home_all.js; set it to true to bring them back).
-    Max Contracts (10w) = (start-of-day cash - reserve) / $1,000, where reserve is
-    the larger of $1,000 (one spread, so the other side can still be opened) or
-    $120 x the spreads you can open (stop loss at $1.20). $14,000 -> 12.
-    (With 20w shown it is sized on 20w the same way: $2,000 margin, $14,000 -> 6.)
+    Max Contracts (10w) = (Cash Buying Power - reserve) / $1,000, where
+      reserve = the larger of $2,000 or Max Contracts x $200 (stops).
+      $14,000 -> reserve $2,200 -> 11.   $10,000 -> reserve $2,000 -> 8.
+    Cash Buying Power is read live from the Balances page. It drops as you open
+    spreads, so the margin of today's open spreads (the bigger of the PUT / CALL
+    side) is added back: Max stays the total per side for the day, and
+    Open = Max - Done. Working orders that hold buying power lower Max until they
+    fill or are cancelled. If Cash Buying Power can't be read, orders are blocked.
+    Other widths work the same way with their own margin (20w = $2,000).
+    Settings: MIN_RESERVE and STOP_PER at the top of ft_home_all.js.
     Buttons on each row: F = fill the Firstrade form only. OK = fill the form and
     open Firstrade's Preview (Max Contracts + quote checks); you click Send Order.
     Auto = find the strike, fill, Preview and send (below). The old "Preview order"
