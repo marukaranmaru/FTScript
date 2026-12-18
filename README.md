@@ -80,9 +80,9 @@ Tampermonkey stores these values per PC - they do NOT copy over.
     green when SPX is up today, red when down, black when flat or unknown.
     For now the panel is 10-wide only: the 20w PUT/CALL rows are hidden
     (SHOW_MAIN = false at the top of ft_home_all.js; set it to true to bring them back).
-    Cash for Max Contracts: type the cash to size on in the "Cash for Max Contracts $"
-    box at the top of Place Order (remembered on this PC). Leave it empty to use
-    Firstrade's start-of-day cash. The Cash line says which one is used.
+    Cash for Max Contracts: type the cash to size on in the $ box on the "Cash ==>"
+    line at the top of Place Order (remembered on this PC). Leave it empty to use
+    Firstrade's start-of-day cash. The same line says which one is used.
     Max Contracts (10w) = (cash - reserve) / $1,000, where reserve is the larger of
     $2,000 or $210 x the contracts you can open (stop cash per contract).
     $14,000 -> 11 (11 x $1,000 + 11 x $210 = $13,310).
