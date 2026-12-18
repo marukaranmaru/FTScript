@@ -28,7 +28,7 @@
 
     function main() {
     /* ================= SETTINGS ================= */
-    const BUILD = 79;           // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
+    const BUILD = 80;           // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
     const ROOT = 'SPXW';
     const DISTANCE = 50;        // short strike distance from SPX spot
     const WIDTH = 20;           // main spread width (long = short -/+ 20), changed with wide ▲▼
@@ -2775,16 +2775,16 @@
             this.blur(); requote();
         });
     }
-    // Auto-refresh, per panel (remembered). Off = that panel isn't refreshed on its own; anything you do still updates it.
-    const AR_KEY = 'fthAutoRefresh';
-    const arState = () => { try { return Object.assign({ orders: true, pos: true, place: true }, JSON.parse(localStorage.getItem(AR_KEY) || '{}')); } catch (e) { return { orders: true, pos: true, place: true }; } };
-    let AR = arState();
+    // Auto-refresh, per panel. ON every time the page loads; OFF lasts only until the next reload.
+    // Off = that panel isn't refreshed on its own; anything you do still updates it.
+    try { localStorage.removeItem('fthAutoRefresh'); } catch (e) {}   // old builds remembered OFF: forget it
+    let AR = { orders: true, pos: true, place: true };
     function arButtons() {
         $('#fth-dock .fth-ar').each(function () { const on = AR[this.dataset.p]; $(this).toggleClass('on', on).text('Auto refresh: ' + (on ? 'ON' : 'OFF'))
             .attr('title', on ? 'Refreshes every second. Click to stop.' : 'Not refreshing on its own. Click to turn auto refresh back on.'); });
     }
     function arClick(p) {
-        AR[p] = !AR[p]; localStorage.setItem(AR_KEY, JSON.stringify(AR)); arButtons();
+        AR[p] = !AR[p]; arButtons();
         if (AR[p]) { if (p === 'orders') loadOrders(); else { if (p === 'place') loadCash(); loadPositions(); if (p === 'pos') refreshSpot(); } }
     }
     function toggle() {
@@ -2809,10 +2809,11 @@
     }
 
     /* ---------- Positions and Order Status pages: Auto-refresh ON / OFF button (the only thing added there) ----------
-       Every second while ON. Starts ON; each page remembers its own choice, shared by all tabs. */
+       Every second while ON. ON every time the page loads; OFF lasts only until the next reload. */
     function setupPageRefresh() {
         const REFRESH_MS = 1000, PAGES = ['acctpositions', 'orderstatus'];
-        const key = p => 'fthPageRefresh_' + p, isOn = p => localStorage.getItem(key(p)) !== 'off';
+        const off = {}, isOn = p => !off[p];
+        for (const p of PAGES) try { localStorage.removeItem('fthPageRefresh_' + p); } catch (e) {}   // old builds remembered OFF
         const curPage = () => PAGES.find(p => location.hash.includes(p));
         let btn = null;
         function render() {
@@ -2824,7 +2825,7 @@
                 Object.assign(btn.style, { position: 'fixed', left: '16px', bottom: '16px', zIndex: 99999,
                     padding: '8px 12px', border: 'none', borderRadius: '6px', color: '#fff',
                     font: '600 13px sans-serif', cursor: 'pointer', boxShadow: '0 2px 6px rgba(0,0,0,.3)' });
-                btn.onclick = () => { const q = curPage(); if (q) { localStorage.setItem(key(q), isOn(q) ? 'off' : 'on'); render(); } };
+                btn.onclick = () => { const q = curPage(); if (q) { off[q] = !off[q]; render(); } };
                 document.body.appendChild(btn);
             }
             btn.style.display = p ? 'block' : 'none';

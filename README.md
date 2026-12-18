@@ -75,6 +75,8 @@ Tampermonkey stores these values per PC - they do NOT copy over.
   - FLogin logs in and opens all tabs.
   - Positions and Order Status pages: only an Auto-refresh ON / OFF button (bottom-left, every second).
     OFF does not stop the Telegram alerts. All cards are on Home.
+  - Every Auto refresh button (these pages and the Home panels) is ON each time the page loads.
+    Clicking OFF lasts only until the next reload; it is not remembered.
   - Place Order panel on the Home page (how it works):
     SPX spot shows today's change next to it, e.g. "6850.12 ▲ +12.34 (+0.18%)":
     green when SPX is up today, red when down, black when flat or unknown.
