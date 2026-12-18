@@ -28,7 +28,7 @@
 
     function main() {
     /* ================= SETTINGS ================= */
-    const BUILD = 80;           // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
+    const BUILD = 81;           // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
     const ROOT = 'SPXW';
     const DISTANCE = 50;        // short strike distance from SPX spot
     const WIDTH = 20;           // main spread width (long = short -/+ 20), changed with wide ▲▼
@@ -1829,7 +1829,7 @@
                 if (li === 0) g.shade = count[k]++ % 2;
                 const btn = (send, t, tip, red) => `<button class="fth-legf${red ? ' send' : ''}" data-send="${send}" data-sym="${esc(p.raw)}" data-qty="${-qn(p)}" title="${tip}">${t}</button>`;
                 html += `<tr class="${k}${g.shade}${li === 0 && gi > 0 ? ' gs' : ''}"><td>${hiK(esc(p.sym))}</td><td class="r"><b style="color:${qn(p) < 0 ? '#b71c1c' : '#1b5e20'}">${esc(p.qty)}</b></td>` +
-                    `<td class="r" title="${esc(p.cost)}">${esc(cost2(p.cost))}</td><td class="r">${esc(p.last)}</td><td class="r">${esc(p.bid)}</td><td class="r">${esc(p.ask)}</td><td class="r">${distCell(p, leg)}</td><td class="r"><b style="color:${plCol(p.pl)}">${esc(p.pl)}</b></td>` +
+                    `<td class="r" title="${esc(p.cost)}">${esc(cost2(p.cost))}</td><td class="r">${esc(p.last)}</td><td class="r">${qn(p) < 0 ? `<b>${esc(p.bid)}</b>` : esc(p.bid)}</td><td class="r">${qn(p) > 0 ? `<b>${esc(p.ask)}</b>` : esc(p.ask)}</td><td class="r">${distCell(p, leg)}</td><td class="r"><b style="color:${plCol(p.pl)}">${esc(p.pl)}</b></td>` +
                     `<td class="c">${qn(p) > 0 ? `<input type="checkbox" class="fth-pick" data-sym="${esc(p.raw)}"${picked.has(p.raw) ? ' checked' : ''} title="Tick this bought leg, then CS / CSM on a sold leg closes the two together">` : ''}</td><td>` +
                     (leg ? btn('ask', 'SL', `Stop loss: shows a line with the quantity and stop price (${STOP_PRICE} to start) to change, then Send places a Buy Close STOP for this sold leg`) +
                            btn('add', 'Add', 'Add to this spread: shows a line opening MORE of this credit spread (this sold strike, the bought strike it is paired with, or the ✓ ticked bought leg) — change contracts / credit, then Send') +

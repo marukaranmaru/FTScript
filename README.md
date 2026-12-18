@@ -129,7 +129,8 @@ Open https://invest.firstrade.com/cgi-bin/main#/cgi-bin/home - three panels, top
 
   1) Order Status - today's orders: time, legs, price, status. Refreshes every second.
   2) Positions    - open positions: Symbol, Qty, Cost, Last (last traded price), Bid, Ask,
-                    Away, P/L, ✓, Action, OTM %. On each sold leg:
+                    Away, P/L, ✓, Action, OTM %. Sold (short) legs show their Bid in bold,
+                    bought (long) legs their Ask in bold. On each sold leg:
                       F = fill a Buy Close stop (not sent)
                       P = fill AND SEND it
                     Title bar button "Bid > 0.70 alert ON / OFF" (from FT Fill Alert): while ON,
