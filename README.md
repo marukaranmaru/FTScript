@@ -84,8 +84,8 @@ Tampermonkey stores these values per PC - they do NOT copy over.
     box at the top of Place Order (remembered on this PC). Leave it empty to use
     Firstrade's start-of-day cash. The Cash line says which one is used.
     Max Contracts (10w) = (cash - reserve) / $1,000, where reserve is the larger of
-    $2,000 or $220 x the contracts you can open (stop cash per contract).
-    $14,000 -> 11 (11 x $1,000 + 11 x $220 = $13,420).
+    $2,000 or $210 x the contracts you can open (stop cash per contract).
+    $14,000 -> 11 (11 x $1,000 + 11 x $210 = $13,310).
     (With 20w shown it is sized on 20w the same way: $2,000 margin, $14,000 -> 6.)
     Buttons on each row: F = fill the Firstrade form only. OK = fill the form and
     open Firstrade's Preview (Max Contracts + quote checks); you click Send Order.

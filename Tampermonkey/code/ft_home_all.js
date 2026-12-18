@@ -28,7 +28,7 @@
 
     function main() {
     /* ================= SETTINGS ================= */
-    const BUILD = 77;           // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
+    const BUILD = 78;           // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
     const ROOT = 'SPXW';
     const DISTANCE = 50;        // short strike distance from SPX spot
     const WIDTH = 20;           // main spread width (long = short -/+ 20), changed with wide ▲▼
@@ -46,7 +46,7 @@
     const LOOP_MAX = 20;          // ↻ loop: hard cap on orders per run
     const LOOP_SEND_WAIT_S = 180; // ↻ loop: how long to wait for you to click Send Order on each preview
     const STOP_PRICE = '1.00';  // stop price for the Buy Close stop on every sold leg
-    const STOP_PER = 220;       // stop-loss cash kept per contract: 2 x $1.10 x 100
+    const STOP_PER = 210;       // stop-loss cash kept per contract
     const MIN_RESERVE = 2000;   // cash always kept back, at least
     // Max Contracts = (cash you type in the Cash box on Place Order - reserve) / margin per spread, where
     //   (Cash box empty: Firstrade's start-of-day cash is used instead)

@@ -6,7 +6,7 @@
 // @match        https://www.cnbc.com/quotes/.SPX*
 // @grant        none
 // @run-at       document-start
-// @require      https://raw.githubusercontent.com/marukaranmaru/FTScript/master/Tampermonkey/code/ft_home_all.js?v=0.0.77
+// @require      https://raw.githubusercontent.com/marukaranmaru/FTScript/master/Tampermonkey/code/ft_home_all.js?v=0.0.78
 // @updateURL    https://raw.githubusercontent.com/marukaranmaru/FTScript/master/Tampermonkey/stub/ft_home_all.user.js
 // @downloadURL  https://raw.githubusercontent.com/marukaranmaru/FTScript/master/Tampermonkey/stub/ft_home_all.user.js
 // ==/UserScript==
