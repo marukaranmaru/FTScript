@@ -29,7 +29,7 @@ Open each link in Chrome. Tampermonkey shows an install page - click "Install".
 ```
 
 - **[Install FT Auto Login](https://raw.githubusercontent.com/marukaranmaru/FTScript/master/Tampermonkey/stub/ft_auto_login.user.js)** - login only: one-click login, opens the tabs
-- **[Install FT Fill Alert](https://raw.githubusercontent.com/marukaranmaru/FTScript/master/Tampermonkey/stub/ft_fill_alert.user.js)** - Telegram only: alerts when any order fills + short-leg bid alert, /positions /orders /fills /ping
+- **[Install FT Fill Alert](https://raw.githubusercontent.com/marukaranmaru/FTScript/master/Tampermonkey/stub/ft_fill_alert.user.js)** - Telegram only: alerts when any order fills + short-leg bid > 0.70 alert (ON / OFF button on the Home Positions card), /positions /orders /fills /ping
 - **[Install FT Home All](https://raw.githubusercontent.com/marukaranmaru/FTScript/master/Tampermonkey/stub/ft_home_all.user.js)** - everything on the pages: Order Status, Positions and Place Order cards on Home, CNBC 1D chart + day High / Low
 
 ```text
@@ -123,9 +123,15 @@ Tampermonkey stores these values per PC - they do NOT copy over.
 Open https://invest.firstrade.com/cgi-bin/main#/cgi-bin/home - three panels, top to bottom:
 
   1) Order Status - today's orders: time, legs, price, status. Refreshes every second.
-  2) Positions    - open positions. On each sold leg:
+  2) Positions    - open positions: Symbol, Qty, Cost, Last (last traded price), Bid, Ask,
+                    Away, P/L, ✓, Action, OTM %. On each sold leg:
                       F = fill a Buy Close stop (not sent)
                       P = fill AND SEND it
+                    Title bar button "Bid > 0.70 alert ON / OFF" (from FT Fill Alert): while ON,
+                    Telegram gets a message when any sold (short) leg's bid goes above 0.70,
+                    repeated every 10 s while it stays above. Click to switch; each switch sends a
+                    Telegram confirmation. Shared by all tabs, remembered until clicked again.
+                    Default ON. Threshold = SHORT_BID_ALERT at the top of ft_fill_alert.js.
   3) Place Order  - F, OK, P, loop, Auto.
   Under them, Order Form shows Firstrade's own order form while an order is prepared.
 

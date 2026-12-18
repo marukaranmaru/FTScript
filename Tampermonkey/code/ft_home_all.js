@@ -28,7 +28,7 @@
 
     function main() {
     /* ================= SETTINGS ================= */
-    const BUILD = 75;            // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
+    const BUILD = 76;           // shown on the Order Status panel: add 1 on every change (and to ?v= in the stub)
     const ROOT = 'SPXW';
     const DISTANCE = 50;        // short strike distance from SPX spot
     const WIDTH = 20;           // main spread width (long = short -/+ 20), changed with wide ▲▼
@@ -1720,7 +1720,7 @@
     function parsePositions(doc) {
         const pos = [...doc.querySelectorAll('tr')].filter(tr => tr.querySelector('td.streaming43')).map(tr => {
             const c = cls => txt(tr.querySelector('td.' + cls)), raw = txt(tr.querySelector('td.streaming52 a') || tr.querySelector('td'));
-            return { sym: shortSym(raw), raw, qty: c('streaming43'), cost: c('streaming44'), bid: c('streaming28'), ask: c('streaming30'), pl: c('streaming49') };
+            return { sym: shortSym(raw), raw, qty: c('streaming43'), cost: c('streaming44'), last: c('streaming1'), bid: c('streaming28'), ask: c('streaming30'), pl: c('streaming49') };
         });
         const totals = [...doc.querySelectorAll('tr.header_total th')].filter(th => th.querySelector('.og')).map(th => ({
             name: (th.firstChild ? txt(th.firstChild) : '') || 'Total', mv: txt(th.querySelector('.tt')), day: txt(th.querySelector('.dg')), pl: txt(th.querySelector('.og')) }));
@@ -1819,7 +1819,7 @@
                 if (li === 0) g.shade = count[k]++ % 2;
                 const btn = (send, t, tip, red) => `<button class="fth-legf${red ? ' send' : ''}" data-send="${send}" data-sym="${esc(p.raw)}" data-qty="${-qn(p)}" title="${tip}">${t}</button>`;
                 html += `<tr class="${k}${g.shade}${li === 0 && gi > 0 ? ' gs' : ''}"><td>${hiK(esc(p.sym))}</td><td class="r"><b style="color:${qn(p) < 0 ? '#b71c1c' : '#1b5e20'}">${esc(p.qty)}</b></td>` +
-                    `<td class="r" title="${esc(p.cost)}">${esc(cost2(p.cost))}</td><td class="r">${esc(p.bid)}</td><td class="r">${esc(p.ask)}</td><td class="r">${distCell(p, leg)}</td><td class="r"><b style="color:${plCol(p.pl)}">${esc(p.pl)}</b></td>` +
+                    `<td class="r" title="${esc(p.cost)}">${esc(cost2(p.cost))}</td><td class="r">${esc(p.last)}</td><td class="r">${esc(p.bid)}</td><td class="r">${esc(p.ask)}</td><td class="r">${distCell(p, leg)}</td><td class="r"><b style="color:${plCol(p.pl)}">${esc(p.pl)}</b></td>` +
                     `<td class="c">${qn(p) > 0 ? `<input type="checkbox" class="fth-pick" data-sym="${esc(p.raw)}"${picked.has(p.raw) ? ' checked' : ''} title="Tick this bought leg, then CS / CSM on a sold leg closes the two together">` : ''}</td><td>` +
                     (leg ? btn('ask', 'SL', `Stop loss: shows a line with the quantity and stop price (${STOP_PRICE} to start) to change, then Send places a Buy Close STOP for this sold leg`) +
                            btn('add', 'Add', 'Add to this spread: shows a line opening MORE of this credit spread (this sold strike, the bought strike it is paired with, or the ✓ ticked bought leg) — change contracts / credit, then Send') +
@@ -1827,7 +1827,7 @@
                          : qn(p) > 0 && /^\S+\s+\d\d\/\d\d\/\d{4}\s+[\d.]+\s+(Call|Put)/i.test(p.raw)
                          ? `<button class="fth-legf" data-send="sell" data-sym="${esc(p.raw)}" data-qty="${qn(p)}" data-bid="${esc(p.bid)}" title="Asks for quantity and limit price, then SENDS a Sell Close LIMIT order for this bought leg">Sell</button>` : '') + '</td>' + `<td class="r">${popCell(p, leg)}</td></tr>`;
             }));
-            html = `<table><thead><tr>${['Symbol', 'Qty', 'Cost', 'Bid', 'Ask', 'Away', 'P/L', '✓', 'Action', 'OTM %'].map((h, i) => `<th${i > 0 && i < 7 ? ' class="r"' : i === 7 ? ' class="c" title="Tick one bought leg to close with CS / CSM"' : i === 9 ? ' class="r" title="Estimated chance the sold leg expires out of the money (SPX stays on the safe side of the strike), from the volatility implied by its mid price and the time left to the 4 pm close"' : ''}>${h}</th>`).join('')}</tr></thead><tbody>${html}</tbody></table>`;
+            html = `<table><thead><tr>${['Symbol', 'Qty', 'Cost', 'Last', 'Bid', 'Ask', 'Away', 'P/L', '✓', 'Action', 'OTM %'].map((h, i) => `<th${i === 3 ? ' class="r" title="Last traded price"' : i > 0 && i < 8 ? ' class="r"' : i === 8 ? ' class="c" title="Tick one bought leg to close with CS / CSM"' : i === 10 ? ' class="r" title="Estimated chance the sold leg expires out of the money (SPX stays on the safe side of the strike), from the volatility implied by its mid price and the time left to the 4 pm close"' : ''}>${h}</th>`).join('')}</tr></thead><tbody>${html}</tbody></table>`;
         }
         setList('#fth-pos', html);
         updateDist();

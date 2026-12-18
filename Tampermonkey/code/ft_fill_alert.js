@@ -1,11 +1,11 @@
-// FT Fill Alert: Telegram only - alerts, /commands and the Telegram ON / OFF button on the Home Order Status card. Page features live in ft_home_all.js.
+// FT Fill Alert: Telegram only - alerts, /commands, the Telegram ON / OFF button on the Home Order Status card and the short-leg bid alert ON / OFF button on the Home Positions card. Page features live in ft_home_all.js.
 (function () {
     if (window.top !== window) return;   // not inside the hidden order frame (FT Home All order frame)
     /* ================= SETTINGS ================= */
     const CHECK_MS = 1000;          // how often to read the orders and look for new fills
     const ACTIVE_FROM = 925;        // only poll between 9:25 and 16:30 ET, Mon-Fri
     const ACTIVE_TO = 1630;
-    const SHORT_BID_ALERT = 0.50;   // Telegram when a SOLD leg's bid goes above this
+    const SHORT_BID_ALERT = 0.70;   // Telegram when a SOLD leg's bid goes above this (ON / OFF button on the Home Positions card)
     const SHORT_BID_REPEAT_S = 10;  // ...and repeats every 10 s for as long as the bid stays above it
     /* ============================================ */
 
@@ -258,9 +258,24 @@
     }
 
     /* ---------- short-leg bid alert: any sold option whose bid goes above SHORT_BID_ALERT ---------- */
+    // ON / OFF button on the Home Positions card (all tabs, stays until you click again). Default ON.
+    const shortBidOn = () => !GM_getValue('ftShortBidOff', false);
+    function toggleShortBid(btn) {
+        if (!GM_getValue('tgToken', '') || !GM_getValue('tgChat', '')) {
+            if (askTelegram()) sendTelegram('🔔 Firstrade fill alerts connected');
+            return;
+        }
+        const on = !shortBidOn();
+        GM_setValue('ftShortBidOff', !on);
+        const lbl = on ? '⚠️ Bid alert ON' : '🔕 Bid alert OFF';
+        const flash = (txt, col) => { btn.dataset.flash = Date.now() + 4000; btn.textContent = txt; btn.style.color = col; };
+        flash(lbl + ' · sending…', '#1565c0');
+        sendTelegram(`${on ? '⚠️' : '🔕'} Short-leg bid alert (> ${SHORT_BID_ALERT.toFixed(2)}) ${on ? 'ON' : 'OFF'} · ${etNow().toTimeString().slice(0, 8)} ET`,
+            (ok, why) => ok ? flash(lbl + ' · ✓ Telegram sent', '#2e7d32') : (flash('✖ ' + why, '#b71c1c'), btn.dataset.flash = Date.now() + 10000));
+    }
     let bidBusy = false;
     async function checkShortBids() {
-        if (bidBusy) return; bidBusy = true;
+        if (bidBusy || !shortBidOn()) return; bidBusy = true;
         try {
             const html = await (await fetch('/cgi-bin/acctpositions', { credentials: 'same-origin', cache: 'no-store' })).text();
             const doc = new DOMParser().parseFromString(html, 'text/html');
@@ -308,7 +323,28 @@
         b.textContent = on ? '🔔 Telegram ON' : '🔕 Telegram OFF';
         b.style.color = on ? '#2e7d32' : '#78909c';
     }
+    // short-leg bid alert ON / OFF button in the Positions card title bar on Home
+    function renderBidBtn() {
+        const hd = document.querySelector('#fth-box-pos .fth-hd');
+        if (!hd) return;
+        let b = document.getElementById('fth-sbid');
+        if (!b) {
+            b = document.createElement('button');
+            b.type = 'button'; b.id = 'fth-sbid';
+            Object.assign(b.style, { marginLeft: '8px', height: '16px', padding: '0 7px', borderRadius: '3px', cursor: 'pointer',
+                font: '700 11px/14px sans-serif', verticalAlign: '1px', border: '1px solid' });
+            b.title = `Telegram message when a sold (short) leg's bid goes above ${SHORT_BID_ALERT.toFixed(2)}, repeated every ${SHORT_BID_REPEAT_S} s while it stays above. Click to turn on / off.`;
+            b.onclick = e => { e.stopPropagation(); toggleShortBid(b); };
+            hd.appendChild(b);
+        }
+        const on = shortBidOn();
+        Object.assign(b.style, on ? { background: '#fff3e0', borderColor: '#e65100' } : { background: '#fff', borderColor: '#90a4ae' });
+        if (flashing(b)) return;
+        b.textContent = on ? `⚠️ Bid > ${SHORT_BID_ALERT.toFixed(2)} alert ON` : `🔕 Bid > ${SHORT_BID_ALERT.toFixed(2)} alert OFF`;
+        b.style.color = on ? '#e65100' : '#78909c';
+    }
     setInterval(renderCardBtn, 1000);   // panel is built later; other tabs may switch it
+    setInterval(renderBidBtn, 1000);
 
     function toggle() {
         clearInterval(timer); timer = null;
