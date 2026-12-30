@@ -6,7 +6,7 @@
     const ACTIVE_FROM = 925;        // only poll between 9:25 and 16:30 ET, Mon-Fri
     const ACTIVE_TO = 1630;
     const SHORT_BID_ALERT = 0.70;   // Telegram when a SOLD leg's bid goes above this (ON / OFF button on the Home Positions card)
-    const SHORT_BID_REPEAT_S = 15;  // ...and repeats every 15 s for as long as the bid stays above it
+    const SHORT_BID_REPEAT_S = 10;  // ...and repeats every 10 s for as long as the bid stays above it
     const BID_UPDATE_MIN = 5;       // while Home is open: Telegram with the bid of every SOLD leg every 5 minutes (9:30, 9:35, ...)
     /* ============================================ */
 

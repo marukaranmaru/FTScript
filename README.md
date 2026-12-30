@@ -137,7 +137,7 @@ Open https://invest.firstrade.com/cgi-bin/main#/cgi-bin/home - three panels, top
                       P = fill AND SEND it
                     Title bar button "Bid > 0.70 alert ON / OFF" (from FT Fill Alert): while ON,
                     Telegram gets a message when any sold (short) leg's bid goes above 0.70,
-                    repeated every 15 s while it stays above. Click to switch; each switch sends a
+                    repeated every 10 s while it stays above. Click to switch; each switch sends a
                     Telegram confirmation. Shared by all tabs, remembered until clicked again.
                     Default ON. Threshold = SHORT_BID_ALERT at the top of ft_fill_alert.js.
                     Title bar button "5 min bids ON / OFF" (from FT Fill Alert): while ON and a Home
