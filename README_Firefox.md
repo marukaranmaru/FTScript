@@ -53,7 +53,7 @@ Open each link in Firefox. Tampermonkey shows an install page - click "Install".
 ```
 
 - **[Install FT Auto Login](https://raw.githubusercontent.com/marukaranmaru/FTScript/master/Tampermonkey/stub/ft_auto_login.user.js)** - login only: one-click login, opens the tabs
-- **[Install FT Fill Alert](https://raw.githubusercontent.com/marukaranmaru/FTScript/master/Tampermonkey/stub/ft_fill_alert.user.js)** - Telegram only: alerts when any order fills + short-leg bid alert, /positions /orders /fills /ping
+- **[Install FT Fill Alert](https://raw.githubusercontent.com/marukaranmaru/FTScript/master/Tampermonkey/stub/ft_fill_alert.user.js)** - Telegram only: alerts when any order fills + short-leg bid alert + short-leg bids every 5 minutes, /positions /orders /fills /ping
 - **[Install FT Home All](https://raw.githubusercontent.com/marukaranmaru/FTScript/master/Tampermonkey/stub/ft_home_all.user.js)** - everything on the pages: Order Status, Positions and Place Order cards on Home, CNBC 1D chart + day High / Low
 
 ```text
@@ -95,10 +95,10 @@ Recommended (same as Chrome):
      choose "Always allow domain".
 
    IMPORTANT - run Telegram alerts in ONE browser only.
-   If Chrome and Firefox both have an Order Status tab open, both will poll the
-   bot: you get duplicate alerts and the /commands fight each other.
+   If Chrome and Firefox both have an Order Status (or Home) tab open, both will send
+   alerts and poll the bot: you get duplicate alerts and the /commands fight each other.
    Either disable FT Fill Alert in the browser you are not using for trading
-   (Dashboard -> toggle off), or keep Order Status open in only one browser.
+   (Dashboard -> toggle off), or keep Order Status and Home open in only one browser.
 
 4. FT Home All: nothing to enter.
 ```

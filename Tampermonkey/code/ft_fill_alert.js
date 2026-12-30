@@ -1,4 +1,4 @@
-// FT Fill Alert: Telegram only - alerts, /commands, the Telegram ON / OFF button on the Home Order Status card and the short-leg bid alert ON / OFF button on the Home Positions card. Page features live in ft_home_all.js.
+// FT Fill Alert: Telegram only - alerts, /commands, the Telegram ON / OFF button on the Home Order Status card and the short-leg bid alert + 5-minute bid update ON / OFF buttons on the Home Positions card. Page features live in ft_home_all.js.
 (function () {
     if (window.top !== window) return;   // not inside the hidden order frame (FT Home All order frame)
     /* ================= SETTINGS ================= */
@@ -6,11 +6,13 @@
     const ACTIVE_FROM = 925;        // only poll between 9:25 and 16:30 ET, Mon-Fri
     const ACTIVE_TO = 1630;
     const SHORT_BID_ALERT = 0.70;   // Telegram when a SOLD leg's bid goes above this (ON / OFF button on the Home Positions card)
-    const SHORT_BID_REPEAT_S = 10;  // ...and repeats every 10 s for as long as the bid stays above it
+    const SHORT_BID_REPEAT_S = 15;  // ...and repeats every 15 s for as long as the bid stays above it
+    const BID_UPDATE_MIN = 5;       // while Home is open: Telegram with the bid of every SOLD leg every 5 minutes (9:30, 9:35, ...)
     /* ============================================ */
 
     const log = (...a) => console.log('FT Fill Alert:', ...a);
     const onOrderStatus = () => location.hash.includes('orderstatus');
+    const onHome = () => /^#?$|^#\/cgi-bin\/home(?:[/?]|$)/.test(location.hash);      // same test as ft_home_all.js
     const etNow = () => new Date(new Date().toLocaleString('en-US', { timeZone: 'America/New_York' }));
 
     /* ---------- Telegram (token / chat id live only in Tampermonkey storage) ---------- */
@@ -297,10 +299,56 @@
         finally { bidBusy = false; }
     }
 
-    function tick() {
-        const et = etNow(), hm = et.getHours() * 100 + et.getMinutes(), wd = et.getDay();
-        if (wd >= 1 && wd <= 5 && hm >= ACTIVE_FROM && hm <= ACTIVE_TO) { check(); checkShortBids(); }
+    /* ---------- short-leg bid update: the bid of every sold option leg, every BID_UPDATE_MIN minutes, sent by the Home page ---------- */
+    // ON / OFF button on the Home Positions card (all tabs, stays until you click again). Default ON.
+    const bidUpdateOn = () => !GM_getValue('ftBidUpdateOff', false);
+    function toggleBidUpdate(btn) {
+        if (!GM_getValue('tgToken', '') || !GM_getValue('tgChat', '')) {
+            if (askTelegram()) sendTelegram('🔔 Firstrade fill alerts connected');
+            return;
+        }
+        const on = !bidUpdateOn();
+        GM_setValue('ftBidUpdateOff', !on);
+        const lbl = `${on ? '🕔' : '🔕'} ${BID_UPDATE_MIN} min bids ${on ? 'ON' : 'OFF'}`;
+        const flash = (txt, col) => { btn.dataset.flash = Date.now() + 4000; btn.textContent = txt; btn.style.color = col; };
+        flash(lbl + ' · sending…', '#1565c0');
+        sendTelegram(`${on ? '🕔' : '🔕'} Short-leg bids every ${BID_UPDATE_MIN} min ${on ? 'ON' : 'OFF'} · ${nowET()} ET`,
+            (ok, why) => ok ? flash(lbl + ' · ✓ Telegram sent', '#2e7d32') : (flash('✖ ' + why, '#b71c1c'), btn.dataset.flash = Date.now() + 10000));
     }
+    // null = no sold option legs. The expiry is shown only when it is not today.
+    function shortBidsText(pos) {
+        const d = etNow(), mdy = String(d.getMonth() + 1).padStart(2, '0') + '/' + String(d.getDate()).padStart(2, '0') + '/' + d.getFullYear();
+        const legs = pos.filter(p => parseFloat(String(p.qty).replace(/,/g, '')) < 0 && /\d[PC]$/.test(p.sym));
+        if (!legs.length) return null;
+        return `🕔 Short leg bids ${nowET().slice(0, 5)} ET\n` + legs.map(p => {
+            const exp = (p.raw.match(/\d\d\/\d\d\/\d{4}/) || [])[0];
+            return `${p.sym}${exp && exp !== mdy ? ' ' + exp.slice(0, 5) : ''}  bid ${p.bid || 'n/a'}  qty ${p.qty}`;
+        }).join('\n');
+    }
+    let updBusy = false, updRetryAt = 0;
+    async function sendBidUpdate() {
+        if (updBusy || !onHome() || !bidUpdateOn() || !marketTime() || Date.now() < updRetryAt) return;
+        const slot = Math.floor(Date.now() / (BID_UPDATE_MIN * 60000)), prev = GM_getValue('ftBidUpdateSlot', 0);
+        if (prev === slot) return;                    // this 5-minute slot is done (here or in another Home tab)
+        updBusy = true;
+        GM_setValue('ftBidUpdateSlot', slot);         // claim it first: no duplicates from other tabs
+        const retry = why => { log('bid update failed, trying again in 30 s:', why); GM_setValue('ftBidUpdateSlot', prev); updRetryAt = Date.now() + 30000; };
+        try {
+            const html = await (await fetch('/cgi-bin/acctpositions', { credentials: 'same-origin', cache: 'no-store' })).text();
+            const doc = new DOMParser().parseFromString(html, 'text/html');
+            if (!doc.querySelector('.positions, #option_positiontable, tr.header_total')) return retry('Positions not loaded (logged out?)');
+            const text = shortBidsText(parsePositions(doc).pos);
+            if (text) sendTelegram(text, (ok, why) => { if (!ok) retry(why); });
+        } catch (e) { retry(e); }
+        finally { updBusy = false; }
+    }
+    setInterval(sendBidUpdate, 1000);
+
+    function marketTime() {
+        const et = etNow(), hm = et.getHours() * 100 + et.getMinutes(), wd = et.getDay();
+        return wd >= 1 && wd <= 5 && hm >= ACTIVE_FROM && hm <= ACTIVE_TO;
+    }
+    function tick() { if (marketTime()) { check(); checkShortBids(); } }
 
     /* ---------- Telegram ON / OFF button inside the Order Status card on the Home page (FT Home All panel).
        Nothing is shown on the Order Status page itself. ---------- */
@@ -343,8 +391,29 @@
         b.textContent = on ? `⚠️ Bid > ${SHORT_BID_ALERT.toFixed(2)} alert ON` : `🔕 Bid > ${SHORT_BID_ALERT.toFixed(2)} alert OFF`;
         b.style.color = on ? '#e65100' : '#78909c';
     }
+    // 5-minute bid update ON / OFF button, next to it
+    function renderUpdateBtn() {
+        const hd = document.querySelector('#fth-box-pos .fth-hd');
+        if (!hd) return;
+        let b = document.getElementById('fth-bidupd');
+        if (!b) {
+            b = document.createElement('button');
+            b.type = 'button'; b.id = 'fth-bidupd';
+            Object.assign(b.style, { marginLeft: '8px', height: '16px', padding: '0 7px', borderRadius: '3px', cursor: 'pointer',
+                font: '700 11px/14px sans-serif', verticalAlign: '1px', border: '1px solid' });
+            b.title = `Telegram message with the bid of every sold (short) leg, every ${BID_UPDATE_MIN} minutes while this Home page is open. Click to turn on / off.`;
+            b.onclick = e => { e.stopPropagation(); toggleBidUpdate(b); };
+            hd.appendChild(b);
+        }
+        const on = bidUpdateOn();
+        Object.assign(b.style, on ? { background: '#e8f5e9', borderColor: '#2e7d32' } : { background: '#fff', borderColor: '#90a4ae' });
+        if (flashing(b)) return;
+        b.textContent = `${on ? '🕔' : '🔕'} ${BID_UPDATE_MIN} min bids ${on ? 'ON' : 'OFF'}`;
+        b.style.color = on ? '#2e7d32' : '#78909c';
+    }
     setInterval(renderCardBtn, 1000);   // panel is built later; other tabs may switch it
     setInterval(renderBidBtn, 1000);
+    setInterval(renderUpdateBtn, 1000);
 
     function toggle() {
         clearInterval(timer); timer = null;

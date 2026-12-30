@@ -29,7 +29,7 @@ Open each link in Chrome. Tampermonkey shows an install page - click "Install".
 ```
 
 - **[Install FT Auto Login](https://raw.githubusercontent.com/marukaranmaru/FTScript/master/Tampermonkey/stub/ft_auto_login.user.js)** - login only: one-click login, opens the tabs
-- **[Install FT Fill Alert](https://raw.githubusercontent.com/marukaranmaru/FTScript/master/Tampermonkey/stub/ft_fill_alert.user.js)** - Telegram only: alerts when any order fills + short-leg bid > 0.70 alert (ON / OFF button on the Home Positions card), /positions /orders /fills /ping
+- **[Install FT Fill Alert](https://raw.githubusercontent.com/marukaranmaru/FTScript/master/Tampermonkey/stub/ft_fill_alert.user.js)** - Telegram only: alerts when any order fills + short-leg bid > 0.70 alert + short-leg bids every 5 minutes (ON / OFF buttons on the Home Positions card), /positions /orders /fills /ping
 - **[Install FT Home All](https://raw.githubusercontent.com/marukaranmaru/FTScript/master/Tampermonkey/stub/ft_home_all.user.js)** - everything on the pages: Order Status, Positions and Place Order cards on Home, CNBC 1D chart + day High / Low
 
 ```text
@@ -64,7 +64,9 @@ Tampermonkey stores these values per PC - they do NOT copy over.
       Use "Send test Telegram message" to check again any time.
     - You get a message when ANY order fills: opening, closing or stop-loss, partial
       fills too. Stop and closing orders are marked STOP / CLOSE.
-    - Alerts only run while an Order Status tab is open, 9:25-16:30 ET, Mon-Fri.
+    - Fill alerts and the bid > 0.70 alert only run while an Order Status tab is open,
+      9:25-16:30 ET, Mon-Fri.
+    - The 5-minute short-leg bid message only runs while a Home tab is open, same hours.
 
   FT Home All: nothing to enter.
 ```
@@ -135,9 +137,16 @@ Open https://invest.firstrade.com/cgi-bin/main#/cgi-bin/home - three panels, top
                       P = fill AND SEND it
                     Title bar button "Bid > 0.70 alert ON / OFF" (from FT Fill Alert): while ON,
                     Telegram gets a message when any sold (short) leg's bid goes above 0.70,
-                    repeated every 10 s while it stays above. Click to switch; each switch sends a
+                    repeated every 15 s while it stays above. Click to switch; each switch sends a
                     Telegram confirmation. Shared by all tabs, remembered until clicked again.
                     Default ON. Threshold = SHORT_BID_ALERT at the top of ft_fill_alert.js.
+                    Title bar button "5 min bids ON / OFF" (from FT Fill Alert): while ON and a Home
+                    tab is open, Telegram gets one message every 5 minutes (9:30, 9:35, ...) with the
+                    bid and quantity of every sold (short) option leg. No sold legs = no message.
+                    A tab in the background can be up to a minute late. If Positions or Telegram
+                    can't be reached it tries again every 30 s. Two Home tabs still send one message.
+                    Remembered until clicked again. Default ON. Minutes = BID_UPDATE_MIN at the
+                    top of ft_fill_alert.js.
   3) Place Order  - F, OK, P, loop, Auto.
   Under them, Order Form shows Firstrade's own order form while an order is prepared.
 
